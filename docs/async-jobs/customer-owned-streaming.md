@@ -220,6 +220,7 @@ The error envelope is the same OpenAI-compatible shape used elsewhere: `{"error"
 | `chunk_policy_changed`         | The project's policy changed mid-stream. Create a new job — it picks up the updated policy.                                                                                                      |
 | `chunk_persistence_unavailable` (`503`) | A storage step ended in an uncertain state. Retry the SAME sequence with backoff — always safe; the SDKs do this automatically. Depending on the branch (the error `message` says which), the retry re-processes/replays the chunk, records or lands on the session's terminal state (possibly a `409 chunk_session_unrecoverable`), or repairs the job's status record. |
 | `chunk_resolution_unavailable` (`503`) | The server couldn't **resolve** the policy (a dependency outage, not a policy problem). Retry the SAME sequence with backoff; the SDKs do this automatically.                             |
+| `chunk_inbound_pending` (`503`) | Only on the final chunk: it completes the job, so it waits a few seconds for the job's input check, which has still not passed. Seen when a job created with `message_input` and no `input_job_id` streams faster than its own input check. Retry the SAME sequence with backoff; the SDKs do this automatically. |
 
 ## SSE consumer semantics
 
