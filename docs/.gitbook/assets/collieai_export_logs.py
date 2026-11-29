@@ -230,8 +230,9 @@ def main() -> None:
                          "sign-in (0600, lasts 7 days)")
     args = ap.parse_args()
 
-    if not 1 <= args.page_size <= 1000:
-        raise SystemExit("--page-size must be between 1 and 1000")
+    if not 1 <= args.page_size <= 200:
+        # the API's own bound: a larger page is refused with a 422
+        raise SystemExit("--page-size must be between 1 and 200")
     if args.max_rows is not None and args.max_rows < 1:
         # 0/negative silently disabled the row cap AND the drift
         # diagnostic via truthiness — refuse instead.
