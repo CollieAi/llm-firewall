@@ -47,7 +47,7 @@ not blocked, itself never pre-gated. Outcomes:
 | --- | --- |
 | `202` | Claim honored — the job starts at `awaiting_response` with no input pass of its own. An identical resend of a create that already succeeded also returns `202` with the **existing** job (lost-ACK recovery). |
 | `400` `invalid_input_gate` | The reference is wrong: unknown id, different project or text, a blocked or non-input-only job, or a job that was itself pre-gated. |
-| `409` `input_gate_stale` | The policy changed since the referenced job ran, or it expired. Run the input check again and retry with the fresh id. |
+| `409` `input_gate_stale` | The policy changed since the referenced job ran, it expired, or it carries no recorded input verdict (as a job checked by an earlier release does). Run the input check again and retry with the fresh id. |
 | `409` `input_gate_unverifiable` | The reference cannot be verified right now. Retry the create **without** `input_job_id` — re-running the input check will not help. |
 | `409` `input_gate_claimed` | The referenced job was already claimed by another create. Each input-only job can gate at most one session, ever. |
 
@@ -597,6 +597,7 @@ All errors use the OpenAI-compatible `{"error": {"message", "type", "code"}}` en
 | `410`  | -                             | The job is past its `expires_at`. A non-terminal job is flipped to `expired`; a job that already reached a terminal status keeps it. Create a new job.                            |
 | `503`  | `chunk_persistence_unavailable` | A storage step ended in a state the server can't fully vouch for. Retrying the same sequence is **always safe**; what the retry does depends on the branch (the error `message` says which): re-process or replay the chunk (storage failed at an unknown point), record — or land on — the session's terminal state (a fatal condition whose marker write is unsettled; the retry may answer `409 chunk_session_unrecoverable`), or repair the job's status record (the chunk itself is already committed). Retry with backoff. |
 | `503`  | `chunk_resolution_unavailable` | The server could not **resolve** the project's policy — a dependency was unreachable, not a policy problem. Retry the same sequence with backoff; retries are safe via idempotency. |
+| `503`  | `chunk_inbound_pending`       | Only on the final chunk (`is_final: true`): it completes the job, so it waits a few seconds for the job's input check, and the check has still not passed. Seen when a job created with `message_input` and no `input_job_id` streams faster than its own input check. Retry the same sequence with backoff. A blocked or failed input check answers `409` instead (the job is terminal). |
 | `504`  | `chunk_filter_timeout`        | Filtering exceeded the per-chunk budget. Retry the same sequence with backoff.                                                                                                   |
 
 ***
