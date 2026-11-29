@@ -61,14 +61,14 @@ If your account uses Google Sign-In only, set a password first (account settings
 GET https://app.collieai.io/logs/api?project_id=<PROJECT_ID>&...
 ```
 
-Returns JSON: `{"logs": [...], "total": N, "page": 1, "page_size": 50, "snapshot": "<timestamp>", ...}`. Each log row carries the full metadata you see in the dashboard — event type, direction, latency breakdown, tokens, triggered rules, block status, request/response bodies (subject to your retention settings), and more.
+Returns JSON: `{"logs": [...], "total": N, "page": 1, "page_size": 50, "status_counts": {...}, "snapshot": "<timestamp>", ...}`. `total` and `status_counts` (the entries per status: `success`, `blocked`, `monitoring`, `error`) count the whole result, not the page. Each log row carries the full metadata you see in the dashboard — event type, direction, latency breakdown, tokens, triggered rules, block status, request/response bodies (subject to your retention settings), and more. Rows also carry `correlation_id` (the id that pins one turn; on a LiteLLM row, the LiteLLM call's id), `sdk_origin` (the SDK method that created the job), `chunk_sequence` and `chunk_is_final` (a stream chunk's position, and whether it was the last), and `file_monitored` (true on a `file_analysis` entry when one of its files was decided `monitor` or `block`; false on every other entry).
 
 ### Filters
 
 | Parameter | Meaning |
 | --- | --- |
 | `date_from` / `date_to` | ISO timestamp (`2026-08-12T00:00:00Z`) or calendar date (`2026-08-12`). Timestamp bounds are half-open on the right (`[from, to)`); calendar dates are inclusive. |
-| `status` | Repeatable: `success`, `blocked`, `error`, `monitoring`. |
+| `status` | Repeatable: `success`, `blocked`, `error`, `monitoring`. `monitoring` also covers a LiteLLM detection, and a `file_analysis` entry that was not blocked but has a file decided `monitor` or `block`, as the dashboard's Status filter does. |
 | `event_type` | Repeatable — any event type from the [Logs](logs.md) page, e.g. `chat.completion`, `job.outbound_filtered`, `chunk_submit`. |
 | `direction` | Repeatable: `inbound`, `outbound`. |
 | `model` | Repeatable — model names as recorded in the logs. |
@@ -78,7 +78,8 @@ Returns JSON: `{"logs": [...], "total": N, "page": 1, "page_size": 50, "snapshot
 | `has_rules` | `yes` (only rows with triggered rules) or `no`. Any other value is ignored. The export script accepts `--has-rules true\|false` and maps it to this wire contract. |
 | `duration_min` / `duration_max` | Milliseconds. |
 | `tokens_min` / `tokens_max` | Total tokens. |
-| `conversation_id` | Restrict to one conversation thread. Thread exports are ordered oldest-first and are not snapshot-frozen. |
+| `conversation_id` | Restrict to one conversation thread, ordered oldest-first. The export script sends no `before` for a thread, so its thread exports are not snapshot-frozen. |
+| `event_id` / `ts` | One entry by its id. Add the entry's own timestamp as `ts` to look it up at that instant; `ts` without `event_id` returns `422`. |
 | `context_status` | Repeatable — context-analysis outcome facet (same exclude-mode support). |
 | `collapse_streams` | `true` (dashboard default: finished chunk streams collapse to their terminal row) or `false` (every chunk row). **For archival/SIEM exports use `false`** — the script defaults to it. |
 
@@ -86,7 +87,7 @@ Repeating a parameter builds an OR set within that dimension (`status=blocked&st
 
 ### Stable pagination
 
-Page through results with `page` and `page_size`. The first response includes a `snapshot` timestamp — pass it back as `before` on every subsequent page. This freezes the export window against rows arriving with **newer** timestamps.
+Page through results with `page` and `page_size` (1 to 200; a larger `page_size` returns `422`). The first response includes a `snapshot` timestamp — the newest entry of the whole result, or `null` when nothing matches. Pass it back as `before` on every subsequent page. This freezes the export window against rows arriving with **newer** timestamps.
 
 {% hint style="warning" %}
 The freeze is not absolute: asynchronous writes can land with timestamps at or before the snapshot and shift offset-based pages. When run without `--max-rows`, the export script exits non-zero if the exported count differs from the matched total. Treat that as a **drift diagnostic, not a completeness proof** — a shift can duplicate one row and drop another while keeping the count.
