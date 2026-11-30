@@ -31,10 +31,10 @@ Stand-ins are a mode of the `mask` decision, not a new decision: the rule's deci
 
 * Three rule types offer stand-ins: [Structured IDs](structured-ids.md), [Regex patterns](regex-patterns.md) and [Dictionary matching](dictionary-matching.md). A fourth, [Names and addresses](names-and-addresses.md) (`pii_entity`), finds people's names and postal addresses with a local entity model, and every `mask` rule of that type makes stand-ins.
 * Your application can also name the values to protect in one request — a user's name, an address — in the `X-CollieAi-Pseudonymize` header (see [Declaring values for a request](#declaring-values-for-a-request)).
-* Values are replaced in every message the model reads — system, developer, user and assistant, the conversation history included, and the `system` prompt of `/v1/messages` — before the request leaves for the provider.
+* Values are replaced in every message the model reads — system, developer, user and assistant, the conversation history included, tool results and the arguments of earlier tool calls, and the `system` prompt of `/v1/messages` — before the request leaves for the provider.
 * The same value gets the same stand-in on every turn of a conversation, so the model can follow it and provider prompt caches keep working.
-* Restoring is exact: a stand-in the model changed beyond case or digit grouping, or wrote into a link, is not restored.
-* Supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes, and on the [LiteLLM guardrail](../../integrations/litellm.md#stand-ins) in block mode. Requests with tools, images, audio or files are refused while a stand-in rule enforces.
+* Restoring is exact: a stand-in the model changed beyond case or digit grouping is not restored, and inside a link a stand-in is restored only when the link is one your request carried, unchanged.
+* Supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes, and on the [LiteLLM guardrail](../../integrations/litellm.md#stand-ins) in block mode. Tool calls work on `/v1/chat/completions`, streaming or not: a tool receives your original values only if you name it in `X-CollieAi-Restore-Tools`, and never a stand-in (see [Tool calls](#tool-calls)). Requests with images, audio or files are refused while a stand-in rule enforces.
 * Logs store the request and the reply with the stand-ins, as the model receives and writes them.
 {% endhint %}
 
@@ -227,6 +227,8 @@ of the same kind and shape. Elsewhere it is a neutral **token**, `[TYPE_XXXX]`.
 | `secret`, other (private keys, connection strings, assignments, JWTs) | token | `[SECRET_K7Q2]` over the whole match | the structure of the secret matters |
 | `url` | token | `[URL_K7Q2]` over the whole URL, path and query included | the host, path or page content matters |
 | `term` | token | `[TERM_K7Q2]` | the term's meaning matters |
+| `person` ([Names and addresses](names-and-addresses.md)) | token | `[PERSON_K7Q2]` | the spelling or origin of the name matters, or what the model knows about a public figure |
+| `address` ([Names and addresses](names-and-addresses.md)) | token | `[ADDRESS_K7Q2]` | the street, town or postcode matters |
 
 Dates and amounts are never pseudonymized: shifting them would make weekdays, ages, deadlines
 and arithmetic wrong.
@@ -287,25 +289,53 @@ works when the model changed:
 
 * the **case** of an e-mail address or a token (`[term_k7q2]`);
 * the **digit grouping** of an IBAN, card, BIC or phone number (compact, groups of four, your
-  own grouping; for phones also the `+44…` form).
+  own grouping; for phones also the `+44…` form);
+* a **case ending** glued onto a name's or an address's token, as a model writing Polish, Russian
+  or German may do (`[PERSON_K7Q2]-owi`, `[PERSON_K7Q2]s`): the value comes back as you wrote it,
+  without the ending, so the grammar of that sentence may be off while the value is right.
 
 Nothing else is guessed. These stay as they are in the reply:
 
-* a stand-in the model changed in another way: abbreviated, translated, inflected, or quoted
-  in part;
+* a stand-in the model changed in another way: abbreviated, translated, given another ending,
+  or quoted in part;
 * a key-shaped secret whose case the model changed;
-* a stand-in **inside a link the model wrote** — after `https://`, `//`, `mailto:` or any other
-  scheme, in an HTML attribute or a Markdown link destination. Restoring there would hand your
-  value to whoever opens the link. A `url` stand-in written as a whole link target
-  (`[reset]([URL_K7Q2])`) is restored to your own URL.
+* a stand-in **inside a link your request did not carry** — see [Links in the reply](#links-in-the-reply).
 
 Restoring works per choice (`n` greater than 1) — on `/v1/messages`, per text block — and while
-streaming: CollieAi holds back text only while it could be the start of a stand-in, and releases
-it as soon as it is complete or no longer matches. When the request asks for a JSON response
-format, a restored value is written JSON-escaped. Without streaming, a choice that restoring
-changed loses its `logprobs`. While streaming, only the chunks whose text restoring changed lose
-theirs — a chunk that carries a restored value, part of a held-back stand-in or the text released
-after it; the other chunks of the same choice keep their `logprobs`.
+streaming: CollieAi holds back text only while it could be the start of a stand-in, or is a
+stand-in inside a link that has not ended yet (below), and releases it as soon as it is decided.
+When the request asks for a JSON response format, a restored value is written JSON-escaped.
+Without streaming, a choice that restoring changed loses its `logprobs`. While streaming, only the
+chunks whose text restoring changed lose theirs — a chunk that carries a restored value, part of a
+held-back stand-in or the text released after it; the other chunks of the same choice keep their
+`logprobs`.
+
+### Links in the reply
+
+A stand-in inside a link — after `https://`, `//`, `mailto:` or any other scheme, in an HTML
+attribute or a Markdown link destination — is restored only when the whole link, restored, is a
+link your request itself carried, in any of its messages as you sent them: the same scheme,
+host, port, path and query, with your value in the same place. A connection string or a callback URL from your request that the model echoes
+back gets your value again. Every other link keeps the stand-in: restoring there would hand your
+value to whoever opens the link — a host the model wrote, a host from a document you pasted with
+your value placed beside it, or your own link with a port, path or parameter changed.
+
+* Text around the link may change: the key that holds it, quotes, a Markdown link, the sentence.
+  Closing punctuation right after the link (`",` or `).`) is fine.
+* Anything changed inside the link keeps the stand-in, even on your own host: a parameter the
+  model adds could make that host forward your value elsewhere.
+* A link longer than 2,048 characters, or one that runs across spaces inside quotes, is not kept
+  from your request, so its stand-ins stay.
+* An HTML link with text right after it (`<a href="…">text</a>`) keeps the stand-in.
+* A `url` stand-in written as a whole link target (`[reset]([URL_K7Q2])`) is restored to your own
+  URL. Another stand-in written right after it, in the same link, keeps its stand-in unless your
+  request carried that whole link.
+* CollieAi reads your request's text, not who wrote it. If a log line, a CSV row or JSON in your
+  request puts someone else's address directly before your value, with no space between them,
+  that link counts as one your request carried, and an unchanged echo of it gets your value back.
+
+While streaming, a stand-in inside a link is held back until the link ends, as long as the link
+so far could still be one your request carried.
 
 ### Output rules and the reply
 
@@ -342,9 +372,10 @@ the proxy refuses what it cannot cover yet, and sends nothing to the model:
 
 | Response | Code | When |
 | --- | --- | --- |
-| `422` | `pseudonymization_unsupported_request` | The request carries `tools`, `tool_choice`, `functions`, tool or function messages, assistant `tool_calls`, images, audio or files, or asks for output other than text. (A stand-in rule with direction `all` also checks output, so a request with tools meets the output-tool check first: `422 tool_calls_unsupported_with_outbound_filtering`. `/v1/messages` refuses all of these for every request, with `400 unsupported_for_provider`.) |
+| `422` | `pseudonymization_unsupported_request` | The request carries images, audio or files, or asks for output other than text. (Tool calls are supported on `/v1/chat/completions` — see [Tool calls](#tool-calls). `/v1/messages` refuses tools, images and documents for every request, with `400 unsupported_for_provider`.) |
 | `422` | `pseudonymization_egress_refused` | A value a stand-in rule recognises sits where it cannot be replaced: inside a longer word, or in a field CollieAi does not rewrite, such as `user`, `metadata` or `stop_sequences`. The message names the field, never the value. |
 | `400` | `pseudonymize_header_invalid` | The `X-CollieAi-Pseudonymize` header does not follow its format or limits (see [Declaring values for a request](#declaring-values-for-a-request)). |
+| `400` | `restore_tools_header_invalid` | The `X-CollieAi-Restore-Tools` header does not follow its format, or names a tool that is not in the request's `tools` (see [Tool calls](#tool-calls)). Checked whatever the policy holds. |
 | `503` | `pseudonymization_disabled` | The deployment turned pseudonymization off while this project still has an enforcing stand-in rule, or the request carries `X-CollieAi-Pseudonymize`. Requests are refused, never sent with your values. Change the rule's replacement or send the request without the header, or retry later. |
 | `503` | `pseudonymization_unavailable` | The request could not be pseudonymized. Retry; if it keeps failing, contact support. |
 
@@ -356,7 +387,93 @@ request get a stand-in; any beyond that are masked with a label for good.
 
 Where stand-ins do not apply yet, a stand-in rule behaves like an ordinary mask rule or is only
 logged, and nothing is restored: the jobs API and the SDKs, the LiteLLM guardrail in Monitor,
-the MCP gateway, attached files, and job context.
+the MCP gateway, attached files, and job context. On the MCP gateway, a stand-in rule that targets
+`mcp` is only logged, like every MCP rule today: no stand-in reaches the tool or your agent, and
+neither the gateway's response nor its log entry holds the value the rule matched. A stand-in is
+never put into a tool's arguments there; stand-ins in the text of tool results may come once the
+gateway can rewrite results.
+
+## Tool calls
+
+On `/v1/chat/completions`, a request with tools is pseudonymized, streaming or not:
+
+* **Tool results** — `tool` and `function` messages — are replaced like any other message.
+* **Earlier tool calls** in the history (assistant `tool_calls`, or `function_call`) are
+  replaced value by value: each string value of the JSON arguments. Keys and numbers are not
+  rewritten, and neither are the tool definitions in `tools`: a value a stand-in rule
+  recognises there refuses the request (`422 pseudonymization_egress_refused`).
+* **The model's tool calls** in the reply may carry stand-ins. A stand-in is never sent to a
+  tool: your application would run the tool on a value that is not yours. So every tool is
+  treated as one that must not receive your values, unless you name it in the
+  `X-CollieAi-Restore-Tools` request header:
+
+| The tool | A call that carries a stand-in |
+| --- | --- |
+| Not named (the default) | The reply is refused: `422 pseudonymization_tool_call_refused` |
+| Named in `X-CollieAi-Restore-Tools` | The stand-ins in the call's string values are written back as your values, and the call is delivered — unless a stand-in is left (in a key, a number, a link in an argument, or arguments that are not JSON) or the restored arguments no longer match the tool's `parameters` schema: then the reply is refused, `422 pseudonymization_tool_call_refused` |
+
+A tool call with no stand-in in it is delivered as the model wrote it, whatever the tool.
+
+The schema check reads the tool's `parameters` as they are: a `$ref` to anything outside the
+schema is not fetched, so it cannot be checked; neither can `patternProperties`, nor a part of the
+schema whose `$schema` names another JSON Schema version than the schema's own; and the schema's
+`pattern`s have a short time limit together. A call that cannot be checked is refused
+like one that fails the check. Arguments that name the same member twice are read as plain text:
+a stand-in anywhere in them refuses the call.
+
+{% hint style="warning" %}
+**Naming a tool is your explicit permission to send it your original values.** The model
+chooses the tool and its arguments, and text the model reads — a tool result, a retrieved
+page — can steer it. Name only tools that may receive the values your rules protect, such as
+lookups in your own systems. Do not name a tool that sends messages, makes payments or calls
+outside services.
+{% endhint %}
+
+The header holds the names of tools in the request's `tools`, separated by commas. Send it once
+per request, with at most 128 names, on every request whose reply may call those tools. A header
+that does not follow this, or names a tool the request does not define, is refused with
+`400 restore_tools_header_invalid` before anything else happens.
+
+```python
+response = client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=messages,
+    tools=[lookup_account, send_email],
+    # lookup_account may receive the customer's IBAN; send_email may not.
+    extra_headers={"X-CollieAi-Restore-Tools": "lookup_account"},
+)
+```
+
+A refused reply was produced by the model and charged, but is not delivered. Its log entry is
+an error entry with the reason, and the model's reply is not stored.
+
+**While streaming**, CollieAi holds each tool call until the model has finished writing it, then
+decides it as the table above says. The reply's text still streams as it comes; each tool call
+reaches you whole, in one chunk, just before the chunk that carries its choice's finish reason.
+If the model's upstream fails before that, the held call is dropped, never sent. A call that is
+refused ends the stream: the text before it has already reached you, nothing of the call is
+sent, and the stream ends with an error event carrying the code and message of the `422` above,
+then `[DONE]`:
+
+```
+data: {"error": {"message": "The model called the tool `send_email` with a stand-in ...", "type": "pseudonymization_tool_call_refused", "code": "pseudonymization_tool_call_refused"}}
+
+data: [DONE]
+```
+
+The OpenAI SDKs raise this event as an `APIError` whose `code` is
+`pseudonymization_tool_call_refused` (see
+[Error handling](../../proxy-integration/error-handling.md#streaming-error-handling-python)).
+
+A stand-in rule with direction `all` also checks the reply's tool-call arguments: the request's
+own stand-ins pass, and a value the model made up refuses the reply with
+`422 tool_calls_unsupported_with_outbound_filtering`, because arguments are never masked. Such a
+rule allows tools only on deployments with tool-call filtering enabled; elsewhere a request with
+tools is refused with the same code before it is sent (see
+[Chat completions](../../api-reference/chat-completions.md#tool-calls-and-filtering)). Output
+rules check a reply's tool-call arguments only without streaming, so under such a rule a
+streamed request with tools is refused with the same code. `/v1/messages` refuses tools for
+every request.
 
 ## Trying it in the Playground
 
@@ -392,6 +509,10 @@ Developer preview's drop-in answer show the restored reply, as the proxy returns
   entry whose logged request holds stand-ins — also when an output rule blocked the reply, the
   provider answered with an error, or the request failed before it was sent.
 * A refused request is logged without its body: its reason and metadata only.
+* Tool results and the arguments of earlier tool calls are logged with their stand-ins. The
+  Logs page marks the stand-ins in a tool result; those in a tool call's arguments are in the
+  count only. A reply refused for its tool call is logged as an error entry with its reason,
+  without the reply, streamed or not.
 * On the [LiteLLM guardrail](../../integrations/litellm.md#stand-ins), the pre-call entry gives
   the count and its status is Passed, as the rule acted; its rule results name the stand-in rule
   and the message it found values in. Its entries store no text of the call, so there is nothing
@@ -411,13 +532,21 @@ recognise are replaced, but the rest of the text can still identify a person.
 recognise in a supported request: those are replaced, or the request is refused. Values no rule
 recognises are sent as they are.
 
-**Why did a value come back as a stand-in in the reply?** The model changed it beyond case
-and digit grouping, quoted part of it, or wrote it into a link. CollieAi restores exact matches
-only, because a near match can be a different value.
+**Why did a value come back as a stand-in in the reply?** The model changed it beyond case,
+digit grouping and a case ending on a name's token, quoted part of it, or wrote it into a link
+your request did not carry (see [Links in the reply](#links-in-the-reply)). CollieAi restores
+exact matches only, because a near match can be a different value.
 
-**How do I protect my users' names?** No rule recognises names yet. If your application knows
-them — the signed-in user, the customer a ticket is about — declare them in the
-`X-CollieAi-Pseudonymize` header (see [Declaring values for a request](#declaring-values-for-a-request)).
+**How do I protect my users' names?** The [Names and addresses](names-and-addresses.md) rule
+finds names and addresses with a local entity model. If your application knows them — the
+signed-in user, the customer a ticket is about — you can also declare them in the
+`X-CollieAi-Pseudonymize` header (see [Declaring values for a request](#declaring-values-for-a-request)),
+which protects them exactly, whatever the model finds.
+
+**Why are names tokens and not realistic names?** A realistic name drawn from any pool can be a
+living person's, and Polish and Russian replies decline names in ways that cannot always be
+restored exactly. Realistic names are being evaluated; names stay tokens until the evaluation
+shows they are better.
 
 **Can I keep tokens instead of realistic values?** Yes: set `"surrogate_style": "token"` on
 the rule, or switch on **Neutral tokens only** in the dashboard.

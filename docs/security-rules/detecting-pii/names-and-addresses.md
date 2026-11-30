@@ -100,6 +100,24 @@ presented as covered. Where it misses most:
 These are figures on invented texts, not on your traffic: real messages carry typos, nicknames
 and mixed languages the set does not.
 
+## Restoring names and addresses
+
+Restoring works as for every [stand-in](pseudonymization.md#restoring-the-reply): each token in
+the reply is written back as the name or address your request carried, exactly as it was
+written there. Two things are particular to names:
+
+* A model writing Polish, Russian or German sometimes glues a case ending onto a token
+  (`[PERSON_K7Q2]-owi`, `[PERSON_K7Q2]у`, `[PERSON_K7Q2]s`). That is restored too: the name
+  comes back as your request wrote it, without the ending. The grammar of that sentence may be
+  off; the person is right. An English possessive (`[PERSON_K7Q2]'s`) keeps its `'s`.
+* The token stands for the name as written. A request that writes the same person in two forms
+  — `Anna Kowalska` and, later, `Anny Kowalskiej` — sends two tokens, and each comes back in its
+  own form. To protect every form of a known name with one token, declare it in the
+  [`X-CollieAi-Pseudonymize`](pseudonymization.md#declaring-values-for-a-request) header.
+
+Stand-ins for names are always tokens, never realistic names: a name drawn from any list can
+be a living person's, and declined names cannot always be restored exactly.
+
 ## Limits
 
 * Requests and the limits of a stand-in rule are those of

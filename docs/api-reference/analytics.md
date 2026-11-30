@@ -170,6 +170,11 @@ Streaming engine KPIs for the window. Backed by the columns added in ClickHouse 
 }
 ```
 
+`close_reasons` counts the engine-served requests by how their stream ended: `done`,
+`streaming_rule_block`, `postflight_rule_block`, `upstream_error`, `client_disconnect`, and
+`tool_call_refused` — a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md#tool-calls)
+refused a tool call the model made, so the stream ended with an error event.
+
 ### KPI field semantics
 
 | Field                                                  | Meaning                                                                                                                                                                                 |

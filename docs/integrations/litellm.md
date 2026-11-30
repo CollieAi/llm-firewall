@@ -351,8 +351,8 @@ model call, and put back into the model's reply. The model never sees them.
    project and call, within an hour; it stores nothing itself.
 3. After the model, Output rules check the reply as the model wrote it,
    ignoring the stand-ins themselves, and CollieAi puts your values back.
-   A stand-in the model changed, or wrote into a link, stays as it is, as
-   on the proxy. In a JSON reply (`response_format` `json_object` or
+   A stand-in the model changed, or wrote into a link the messages did not
+   carry, stays as it is, as on the proxy. In a JSON reply (`response_format` `json_object` or
    `json_schema`) your values go back JSON-escaped, and a reply that
    restoring changed loses its `logprobs`.
 

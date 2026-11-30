@@ -37,11 +37,13 @@ Every error response follows the same structure:
 | 400         | `policy_violation`      | `response_blocked` | An output rule blocked the model's response.                        |
 | 400         | `invalid_request_error` | `400`              | The request body is malformed or missing required fields.           |
 | 400         | `pseudonymize_header_invalid` | `pseudonymize_header_invalid` | The `X-CollieAi-Pseudonymize` header does not follow its format or limits ([declared values](../security-rules/detecting-pii/pseudonymization.md#declaring-values-for-a-request)). Nothing was sent to the model. |
+| 400         | `restore_tools_header_invalid` | `restore_tools_header_invalid` | The `X-CollieAi-Restore-Tools` header does not follow its format, or names a tool that is not in the request's `tools` ([tool calls](../security-rules/detecting-pii/pseudonymization.md#tool-calls)). Nothing was sent to the model. |
 | 401         | `authentication_error`  | `401`              | The API key is missing, malformed, expired, or does not exist.      |
 | 403         | `forbidden_error`       | `403`              | The account is disabled, or the request IP is not in the allowlist. |
 | 404         | `not_found_error`       | `404`              | The model or resource was not found.                                |
 | 422         | `validation_error`      | `422`              | The request failed schema validation.                               |
-| 422         | `pseudonymization_unsupported_request` | `pseudonymization_unsupported_request` | A [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) enforces and the request carries tools, tool calls, images, audio or files, or asks for non-text output. Nothing was sent to the model. (`/v1/messages` refuses these for every request with `400 unsupported_for_provider`.) |
+| 422         | `pseudonymization_unsupported_request` | `pseudonymization_unsupported_request` | A [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) enforces and the request carries images, audio or files, or asks for non-text output. Nothing was sent to the model. (`/v1/messages` refuses tools, images and documents for every request with `400 unsupported_for_provider`.) |
+| 422         | `pseudonymization_tool_call_refused` | `pseudonymization_tool_call_refused` | The model's reply calls a tool with a stand-in in its arguments, and the tool is not named in `X-CollieAi-Restore-Tools` — or it is, but a stand-in could not be put back or the restored arguments no longer match the tool's schema ([tool calls](../security-rules/detecting-pii/pseudonymization.md#tool-calls)). The model was called; its reply was not delivered. While streaming, it arrives as an error event that ends the stream, after the text already sent. |
 | 422         | `pseudonymization_egress_refused` | `pseudonymization_egress_refused` | A value a stand-in rule recognises sits where it cannot be replaced: inside a longer word, or in a field such as `user` or `metadata`. The message names the field, never the value. |
 | 503         | `service_unavailable`   | `pseudonymization_disabled` | The deployment turned pseudonymization off while the project has an enforcing stand-in rule. The request was refused, not sent with the values. |
 | 503         | `service_unavailable`   | `pseudonymization_unavailable` | The request could not be pseudonymized and was not sent. Retry. |
@@ -248,7 +250,7 @@ except APIError as e:
 
 ### Streaming Error Handling (Python)
 
-Errors can occur mid-stream when output rules block a response. Wrap your streaming loop in a try/except:
+Errors can occur mid-stream when output rules block a response, or when a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md#tool-calls) refuses a tool call the model made (`pseudonymization_tool_call_refused`). Wrap your streaming loop in a try/except:
 
 ```python
 from openai import OpenAI, APIError
