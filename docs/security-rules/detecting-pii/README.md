@@ -55,6 +55,17 @@ Fast multi-pattern matching against word lists. Ideal for organization-specific 
 * Known entity names (people, organizations)
 * Profanity and prohibited terms
 
+### [Names and Addresses](names-and-addresses.md) (preview)
+
+People's names and postal addresses, found by a local multilingual entity model in English,
+German, Polish and Russian — inflected forms included. Preview, needs enabling; a `mask` rule
+of this type replaces them with stand-ins and restores them in the reply.
+
+**Use when detecting:**
+
+* Customers' and employees' names in free text
+* Street addresses in messages, letters and forms
+
 ## Which PII rule type should you use?
 
 | Scenario                          | Recommended Rule Type             |
@@ -65,8 +76,13 @@ Fast multi-pattern matching against word lists. Ideal for organization-specific 
 | API keys, tokens, secrets         | Regex Patterns (built-in presets) |
 | National IDs with checksums       | Structured IDs                    |
 | Profanity filtering               | Dictionary Matching               |
+| People's names, street addresses  | Names and Addresses (preview)     |
 
 You can combine multiple rule types in a single policy. For example, use Regex Patterns for emails and phone numbers, Structured IDs for credit cards, and Dictionary Matching for company-specific terms -- all evaluated in the order you define.
+
+## Stand-ins instead of masks (preview)
+
+A mask hides a value from the model for good. With [Pseudonymization](pseudonymization.md), the same three rule types can send the model a **stand-in** of the same kind instead — a valid IBAN that is not yours, an address under `.example`, a token such as `[TERM_K7Q2]` — and write your values back into the reply. Preview, needs enabling; supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes.
 
 ### Frequently asked questions
 

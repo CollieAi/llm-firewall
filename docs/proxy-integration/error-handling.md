@@ -36,10 +36,15 @@ Every error response follows the same structure:
 | 400         | `policy_violation`      | `content_blocked`  | An input rule blocked the user's message.                           |
 | 400         | `policy_violation`      | `response_blocked` | An output rule blocked the model's response.                        |
 | 400         | `invalid_request_error` | `400`              | The request body is malformed or missing required fields.           |
+| 400         | `pseudonymize_header_invalid` | `pseudonymize_header_invalid` | The `X-CollieAi-Pseudonymize` header does not follow its format or limits ([declared values](../security-rules/detecting-pii/pseudonymization.md#declaring-values-for-a-request)). Nothing was sent to the model. |
 | 401         | `authentication_error`  | `401`              | The API key is missing, malformed, expired, or does not exist.      |
 | 403         | `forbidden_error`       | `403`              | The account is disabled, or the request IP is not in the allowlist. |
 | 404         | `not_found_error`       | `404`              | The model or resource was not found.                                |
 | 422         | `validation_error`      | `422`              | The request failed schema validation.                               |
+| 422         | `pseudonymization_unsupported_request` | `pseudonymization_unsupported_request` | A [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) enforces and the request carries tools, tool calls, images, audio or files, or asks for non-text output. Nothing was sent to the model. (`/v1/messages` refuses these for every request with `400 unsupported_for_provider`.) |
+| 422         | `pseudonymization_egress_refused` | `pseudonymization_egress_refused` | A value a stand-in rule recognises sits where it cannot be replaced: inside a longer word, or in a field such as `user` or `metadata`. The message names the field, never the value. |
+| 503         | `service_unavailable`   | `pseudonymization_disabled` | The deployment turned pseudonymization off while the project has an enforcing stand-in rule. The request was refused, not sent with the values. |
+| 503         | `service_unavailable`   | `pseudonymization_unavailable` | The request could not be pseudonymized and was not sent. Retry. |
 | 429         | `rate_limit_exceeded`   | --                 | Per-project rate limit exceeded. Back off and retry.                |
 | 429         | `billing_limit`         | --                 | Monthly plan quota exceeded.                                        |
 | 500         | `internal_error`        | --                 | An unexpected error on the CollieAi side.                           |
@@ -161,6 +166,8 @@ When a rule's action is **mask** instead of **block**, the request is not reject
 ```
 
 Masked responses use the standard completion format. The redacted placeholders (e.g. `[EMAIL_REDACTED]`, `[PHONE_REDACTED]`, `[CREDIT_CARD_REDACTED]`) replace the original sensitive content. Your application receives a successful response and does not need special error handling for masked content.
+
+With a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) (preview, needs enabling), the reply carries your own values instead: the model received stand-ins, and CollieAi restored the originals. The `X-Collie-Pseudonymized` header says how many values were replaced.
 
 ## Python Error Handling
 

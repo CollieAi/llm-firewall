@@ -36,6 +36,14 @@ Suppression runs on the **output** only. If every detected value in a message
 is allowlisted, the rule does not trigger at all — so a `block`-decision rule
 won't block a response that contains only known-good values.
 
+{% hint style="info" %}
+**With stand-ins (preview).** The allowlist never lets a value go to the model
+as it is. A rule with a stand-in replacement ([Pseudonymization](pseudonymization.md))
+replaces an allowlisted value on the way in like any other; the model echoes the
+stand-in, and CollieAi restores the user's own value in the reply. For values the
+user sent in the same request, you do not need the allowlist to let them come back.
+{% endhint %}
+
 ## Setup
 
 1. **Generate a project secret.** In the dashboard, open your project and use

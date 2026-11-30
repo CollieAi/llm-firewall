@@ -111,6 +111,7 @@ Responses that reach the proxy pipeline (status 200, 400 policy violations, 429 
 | `X-Collie-Duration-Ms` | integer | Proxy processing time in milliseconds. For non-streaming this is the full round-trip; for streaming it reflects setup time (auth + input filtering) since headers are sent before the stream begins. |
 | `X-Collie-Proxied-At`  | integer | Unix timestamp when the request was processed                                                                                                                                                        |
 | `X-Collie-Api-Version` | string  | API version (currently `v1`)                                                                                                                                                                         |
+| `X-Collie-Pseudonymized` | integer | On a completion or stream of a request an enforcing [stand-in](../security-rules/detecting-pii/pseudonymization.md) rule checked (preview): how many distinct values were replaced, `0` when none |
 
 ### Streaming
 

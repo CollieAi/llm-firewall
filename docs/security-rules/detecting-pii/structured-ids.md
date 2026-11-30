@@ -95,7 +95,8 @@ Validation: Length (8 or 11) and character type validation
 | `national_id_types`      | list    | No       | all       | Which national ID types to detect                                                                                                                           |
 | `require_valid_checksum` | boolean | No       | `true`    | Only match IDs with valid checksums                                                                                                                         |
 | `replacement`            | string  | No       | -         | Custom replacement text                                                                                                                                     |
-| `mask_style`             | string  | No       | `partial` | How to mask: `full`, `partial`, `type_only`                                                                                                                 |
+| `mask_style`             | string  | No       | `partial` | How to mask: `full`, `partial`, `type_only`, or `surrogate` (stand-ins the reply restores — preview, needs enabling)                                      |
+| `surrogate_style`        | string  | No       | -         | With `mask_style: "surrogate"`: `token` sends neutral tokens such as `[IBAN_K7Q2]` instead of realistic values                                           |
 
 ### Example Configuration
 
@@ -135,6 +136,16 @@ Type-labeled replacement:
 
 * `4532015112830366` → `[CREDIT_CARD_VISA_REDACTED]`
 * `DE89370400440532013000` → `[IBAN_REDACTED]`
+
+### surrogate (stand-ins)
+
+**Preview, needs enabling.** The model receives a different, valid value of the same kind —
+an IBAN of the same country and length with valid check digits, a card number with a valid
+Luhn digit, a BIC of the same country — and CollieAi writes your original back into the reply.
+National IDs get a token such as `[DE_TAX_ID_K7Q2]`. A stand-in rule takes no `replacement`.
+See [Pseudonymization](pseudonymization.md).
+
+* `DE89 3704 0044 0532 0130 00` → `DE71 3820 4466 9015 2271 08` (an invented example)
 
 ## Example Rules
 
