@@ -68,7 +68,7 @@ All selectors must match; a selector you leave out matches anything. A message-o
 * A detector that fails open — `decision_on_error: "allow"`, set or by default, and always `qwen3guard_stream` — may not target tools that can change data, delete or reach outside systems. Set `decision_on_error: "block"` where the rule type has it, or confine the rule with `registry` `mutating`, `destructive` and `open_world` all `false`.
 
 {% hint style="info" %}
-The MCP gateway currently evaluates every MCP rule in Monitor: it reports what a rule would block and does not block the call (`coverage.forced_monitor: true` in its response).
+The MCP gateway currently evaluates every MCP rule in Monitor: it reports what a rule would block and does not block the call (`coverage.forced_monitor: true` in its response). A mask rule with [stand-ins](../security-rules/detecting-pii/pseudonymization.md#supported-requests) that targets `mcp` is only logged there as well: no stand-in goes back to your adapter, nothing is restored, and neither the response nor the log entry holds the value it matched.
 {% endhint %}
 
 ## GET /api/v1/policies/{policy\_id}/rules

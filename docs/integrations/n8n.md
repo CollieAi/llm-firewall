@@ -242,7 +242,11 @@ Output rules and on whether the agent streams:
 
 The refusal is `422 tool_calls_unsupported_with_outbound_filtering`, see
 [Chat Completions](../api-reference/chat-completions.md#tool-calls-and-filtering).
-It counts a rule that masks whether the policy is in Monitor or Enforce.
+It counts a rule that masks whether the policy is in Monitor or Enforce. A
+[stand-in rule](../security-rules/detecting-pii/pseudonymization.md#tool-calls)
+(preview) with direction Input and Output does not count here; a streaming agent
+is refused under it, and a tool call that would carry a stand-in is refused
+unless the request names the tool in `X-CollieAi-Restore-Tools`.
 
 **The Starter policy refuses every agent with tools**, Starter Monitor
 included: its **PII (Structured IDs)** rule masks card numbers, IBANs and BICs

@@ -165,6 +165,17 @@ supports it:
   the model call (too many items in the request) or after it (the
   model's response exhausted what the request left). Over-budget
   exchanges are refused rather than partially covered.
+- **Stand-in rules** ([pseudonymization](../security-rules/detecting-pii/pseudonymization.md#tool-calls),
+  preview): tool results and earlier tool-call arguments go to the model with stand-ins, and
+  a tool call in the reply that carries a stand-in is refused (`422
+  pseudonymization_tool_call_refused`) unless the request names the tool in the
+  `X-CollieAi-Restore-Tools` header, which permits writing your values back into its
+  arguments. While streaming, each tool call is held until the model has finished it and
+  decided the same way; a refusal ends the stream with an error event of that code. A stand-in
+  rule with direction `all` does not count as a mask-capable Output rule here: without
+  streaming, on the reply's arguments it lets the request's stand-ins through and refuses any
+  other value it matches; a streamed request with tools is refused under it like under any
+  other Output rule.
 
 ### Image, audio and file parts
 
