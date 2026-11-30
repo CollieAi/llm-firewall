@@ -1,7 +1,8 @@
 ---
 description: >-
   How CollieAi regex rules detect and mask PII — use Python regular expressions
-  or 28 built-in presets to redact emails, secrets, cards, and custom patterns
+  or 32 built-in presets to redact emails, phone numbers, secrets, cards, and
+  custom patterns
   in LLM messages.
 icon: asterisk
 ---
@@ -24,7 +25,7 @@ The Regex rule type enables pattern matching using **Python regular expressions*
 **Key points**
 
 * The regex rule type detects and masks custom patterns in LLM messages using Python regular expressions.
-* CollieAi ships 28 built-in presets across personal data, secrets and keys, and network/infrastructure.
+* CollieAi ships 32 built-in presets across personal data, secrets and keys, and network/infrastructure.
 * Each match can be masked with a custom replacement or a repeated mask character, or used to block the request.
 * Regex offers the most flexibility; structured IDs and dictionary matching trade flexibility for fewer false positives.
 {% endhint %}
@@ -107,7 +108,7 @@ Combine flags by adding values: `re.IGNORECASE + re.MULTILINE = 10`
 
 ## System Presets
 
-The UI provides **28 built-in system patterns** organized into three categories. When using system patterns, you select presets from a checklist — no manual regex writing required.
+The UI provides **32 built-in system patterns** organized into three categories. When using system patterns, you select presets from a checklist — no manual regex writing required.
 
 ### Personal Data
 
@@ -118,6 +119,10 @@ The UI provides **28 built-in system patterns** organized into three categories.
 | Credit Card Numbers           | `[CARD_REDACTED]`  |
 | Phone Numbers (US)            | `[PHONE_REDACTED]` |
 | Phone Numbers (International) | `[PHONE_REDACTED]` |
+| Phone Numbers (UK)            | `[PHONE_REDACTED]` |
+| Phone Numbers (Germany)       | `[PHONE_REDACTED]` |
+| Phone Numbers (Poland)        | `[PHONE_REDACTED]` |
+| Phone Numbers (Russia)        | `[PHONE_REDACTED]` |
 | US EIN                        | `**-*******`       |
 
 ### Secrets & Keys
@@ -151,6 +156,29 @@ The UI provides **28 built-in system patterns** organized into three categories.
 | IPv6 Addresses               | `[IP_REDACTED]`                        |
 | Slack Webhooks               | `[SLACK_WEBHOOK_REDACTED]`             |
 | Discord Webhooks             | `[DISCORD_WEBHOOK_REDACTED]`           |
+
+### Phone and IPv6 presets
+
+For the formats listed below, each phone preset masks the number as a whole, with its country code, trunk prefix, parentheses and separators, rather than a fragment of it. Separators can be spaces (including no-break and thin spaces), hyphens and dashes, and a line break inside the number. The IPv6 preset masks the whole address in the forms listed. Digits can still be left visible in the cases under **Good to know** below, for example when another digit group stands right next to a number.
+
+| Preset                        | What it matches                                                                                                                                                                | Examples                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Phone Numbers (US)            | North American numbers: ten digits, with or without `+1` or `1`, the area code optionally in parentheses, separated by spaces, hyphens or dots. Area codes and exchanges start with 2–9. | `(212) 555-0123`, `212.555.0123`, `+1 212 555 0123`, `1-212-555-0123`                     |
+| Phone Numbers (International) | Numbers written with a country code (`+44 …`, `(+48) …`, `+49 (0)…`, or a dot after the code), six digits or more in all                                                      | `+44 20 7946 0123`, `(+48) 601 234 567`, `+49 (0)30 12345678`, `+44.2079460123`           |
+| Phone Numbers (UK)            | Ten digits after `0`, `+44`, `+44 (0)` or `0044`                                                                                                                              | `020 7946 0123`, `07700 900123`, `(020) 7946 0123`, `+44 20 7946 0123`                    |
+| Phone Numbers (Germany)       | An area code of two to five digits after `0`, `+49`, `+49 (0)` or `0049`; spaces, a slash or a hyphen after the area code, the area code in parentheses, the number in pairs, an extension after a hyphen | `030 12345678`, `030/12345678`, `(030) 12345678`, `089 123456-0`, `+49 30 12345678`       |
+| Phone Numbers (Poland)        | Nine digits, grouped 3-3-3, 2-3-2-2 or not at all, with or without `+48` or `0048`                                                                                            | `601 234 567`, `22 123 45 67`, `(22) 123 45 67`, `+48 601 234 567`                        |
+| Phone Numbers (Russia)        | Ten digits after `+7` or `8`, the code optionally in parentheses                                                                                                               | `+7 (916) 123-45-67`, `8 (495) 123-45-67`, `8 800 123-45-67`, `+79161234567`              |
+| IPv6 Addresses                | Compressed (`::`), full and IPv4-embedded addresses. Brackets, a port and a zone index (`%eth0`) are not part of the match.                                                     | `2001:db8:85a3::8a2e:370:7334`, `fe80::1`, `::ffff:192.0.2.1`                             |
+
+**Good to know:**
+
+* **Several presets in one rule** are stored and applied in a fixed order, each one masking the text the next one sees. The phone presets are ordered so that, in the formats above, one market's preset does not cut another market's number. If you write the patterns yourself through the API, keep the same order: UK, Russia, International, US, Poland, Germany. One case remains: a German number written with `0049` keeps `0049` visible when the Poland preset is in the same rule.
+* **Digits next to a number.** A digit group right next to a phone number, such as a house number at the end of the line before or a second number separated only by a space, can be taken into the match, and the end of the phone number is then left visible.
+* **Line breaks.** The International and Germany presets follow a number onto the next line only if that line does not start with `0`, so a number on the next line is not merged into the one before it.
+* **Other formats are not matched**, for example a Russian number without `+7` or `8`, or a number glued to letters. Full-width digits and other look-alike characters are matched only after a [Normalization](../text-processing/normalization.md) rule has mapped them.
+* **False matches.** Some digit groups that are not phone numbers can match: nine-digit amounts with the Poland preset, groups of an IBAN or card number with the Germany preset, signed coordinates such as `+48.856613` with the International preset. Select only the markets you need.
+* **Rules saved earlier** keep the patterns they were saved with, and still show their presets as selected. Changing a rule's preset selection and saving stores the current patterns.
 
 ### Using System Presets via API
 
@@ -204,7 +232,7 @@ Detect and mask email addresses:
 
 ### Phone Number Masking
 
-Detect US phone numbers in various formats:
+Detect North American phone numbers in various formats, with the pattern of the Phone Numbers (US) preset:
 
 ```json
 {
@@ -213,7 +241,7 @@ Detect US phone numbers in various formats:
   "decision": "mask",
   "direction": "all",
   "config": {
-    "pattern": "\\b(?:\\+1[-.]?)?\\(?\\d{3}\\)?[-.]?\\d{3}[-.]?\\d{4}\\b",
+    "pattern": "(?:(?:\\+|\\b)1[\\s.\\-\\u2010-\\u2013]{0,2}(?:\\(\\s?[2-9]\\d{2}\\s?\\)|[2-9]\\d{2})|\\(\\s?[2-9]\\d{2}\\s?\\)|\\b[2-9]\\d{2})[\\s.\\-\\u2010-\\u2013]{0,2}[2-9]\\d{2}[\\s.\\-\\u2010-\\u2013]{0,2}\\d{4}\\b",
     "replacement": "[PHONE_REDACTED]"
   }
 }
@@ -221,10 +249,10 @@ Detect US phone numbers in various formats:
 
 **Matches:**
 
-* `+1-555-123-4567`
-* `(555) 123-4567`
-* `555.123.4567`
-* `5551234567`
+* `+1-212-555-0123`
+* `(212) 555-0123`
+* `212.555.0123`
+* `2125550123`
 
 ### Partial Masking with Capture Groups
 
