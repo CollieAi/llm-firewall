@@ -58,6 +58,8 @@
   * [Structured IDs](security-rules/detecting-pii/structured-ids.md)
   * [Dictionary matching](security-rules/detecting-pii/dictionary-matching.md)
   * [PII Allowlist](security-rules/detecting-pii/pii-allowlist.md)
+  * [Pseudonymization (stand-ins)](security-rules/detecting-pii/pseudonymization.md)
+  * [Names and addresses](security-rules/detecting-pii/names-and-addresses.md)
 * [Blocking Threats](security-rules/blocking-threats/README.md)
   * [Prompt injection](security-rules/blocking-threats/prompt-injection.md)
   * [LLM detection](security-rules/blocking-threats/llm-detection.md)

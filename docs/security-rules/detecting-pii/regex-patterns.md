@@ -1,7 +1,7 @@
 ---
 description: >-
   How CollieAi regex rules detect and mask PII — use Python regular expressions
-  or 32 built-in presets to redact emails, phone numbers, secrets, cards, and
+  or 33 built-in presets to redact emails, phone numbers, secrets, cards, and
   custom patterns
   in LLM messages.
 icon: asterisk
@@ -25,7 +25,7 @@ The Regex rule type enables pattern matching using **Python regular expressions*
 **Key points**
 
 * The regex rule type detects and masks custom patterns in LLM messages using Python regular expressions.
-* CollieAi ships 32 built-in presets across personal data, secrets and keys, and network/infrastructure.
+* CollieAi ships 33 built-in presets across personal data, secrets and keys, and network/infrastructure.
 * Each match can be masked with a custom replacement or a repeated mask character, or used to block the request.
 * Regex offers the most flexibility; structured IDs and dictionary matching trade flexibility for fewer false positives.
 {% endhint %}
@@ -77,6 +77,7 @@ Metadata includes: matched text, position, replacement used.
 | ------------- | ------- | --------- | ------- | ------------------------------------------------------------------ |
 | `patterns`    | array   | **Yes**\* | -       | Array of pattern entries (see below)                               |
 | `mask_char`   | string  | No        | `*`     | Character for auto-generated mask (single char)                    |
+| `surrogate_style` | string | No     | -       | For a stand-in rule: `token` forces neutral tokens such as `[TERM_K7Q2]` |
 | `pattern`     | string  | No        | -       | **Legacy** — single pattern (converted to `patterns[]` internally) |
 | `replacement` | string  | No        | -       | **Legacy** — used with single `pattern`                            |
 | `flags`       | integer | No        | `0`     | **Legacy** — used with single `pattern`                            |
@@ -92,6 +93,13 @@ Each entry in the `patterns` array:
 | `pattern`     | string  | **Yes**  | -                  | Python regular expression pattern |
 | `replacement` | string  | No       | `*` × match length | Text to replace matches with      |
 | `flags`       | integer | No       | `0`                | Python regex flags (see below)    |
+| `surrogate`   | string  | No       | -                  | Preview, needs enabling: the entity type of this pattern's values (`email`, `phone`, `ip`, `secret`, `url`, `term`, …). Matches are sent to the model as stand-ins that the reply restores, instead of `replacement`. See [Pseudonymization](pseudonymization.md). |
+
+As soon as one pattern names a `surrogate` type, the rule is a stand-in rule: its patterns
+without a type are `term`, and none of them may carry a `replacement`. In the dashboard,
+**Replace With → Stand-in, restored in the reply** gives each system preset its type — for
+example Email Addresses `email`, the phone presets `phone`, IPv4 and IPv6 `ip`, URLs `url`,
+the secret presets `secret`.
 
 ### Regex Flags
 
@@ -108,7 +116,7 @@ Combine flags by adding values: `re.IGNORECASE + re.MULTILINE = 10`
 
 ## System Presets
 
-The UI provides **32 built-in system patterns** organized into three categories. When using system patterns, you select presets from a checklist — no manual regex writing required.
+The UI provides **33 built-in system patterns** organized into three categories. When using system patterns, you select presets from a checklist — no manual regex writing required.
 
 ### Personal Data
 
@@ -152,10 +160,13 @@ The UI provides **32 built-in system patterns** organized into three categories.
 | UUIDs                        | `********-****-****-****-************` |
 | Internal Parameter Injection | _(blocks — no replacement)_            |
 | Internal URLs                | `[REDACTED_URL]`                       |
+| URLs                         | `[URL_REDACTED]`                       |
 | IP Addresses (IPv4)          | `[IP_REDACTED]`                        |
 | IPv6 Addresses               | `[IP_REDACTED]`                        |
 | Slack Webhooks               | `[SLACK_WEBHOOK_REDACTED]`             |
 | Discord Webhooks             | `[DISCORD_WEBHOOK_REDACTED]`           |
+
+The **URLs** preset takes the whole URL — `http(s)`, `ftp`, `ws(s)`, `data:` and other schemes, or `www.` — with its path, query and fragment. It starts only where a word starts and ends before trailing sentence punctuation. A parenthesis or a quote inside a URL ends the match, so the rest of that URL is left as it is (`…/wiki/Foo_(bar)?id=1` leaves `)?id=1`). Internal URLs, by contrast, stops before the query.
 
 ### Phone and IPv6 presets
 
@@ -607,8 +618,9 @@ The regex config is validated by the `RegexConfig` Pydantic model. Patterns are 
 
 | Property    | Type   | Required | Default | Constraints                                        |
 | ----------- | ------ | -------- | ------- | -------------------------------------------------- |
-| `patterns`  | array  | **Yes**  | -       | Array of `{pattern, replacement?, flags?}` entries |
+| `patterns`  | array  | **Yes**  | -       | Array of `{pattern, replacement?, flags?, surrogate?}` entries |
 | `mask_char` | string | No       | `*`     | Exactly 1 character                                |
+| `surrogate_style` | string | No | -       | `token`; only on a rule whose patterns name a `surrogate` type |
 
 Each pattern entry:
 
@@ -617,6 +629,7 @@ Each pattern entry:
 | `pattern`     | string  | **Yes**  | -       | Must be a valid Python regex |
 | `replacement` | string  | No       | -       | Text to replace matches with |
 | `flags`       | integer | No       | `0`     | Python `re` module flags     |
+| `surrogate`   | string  | No       | -       | An entity type; not together with `replacement` |
 
 ### Legacy format (backward-compatible)
 

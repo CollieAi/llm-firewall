@@ -64,6 +64,7 @@ Every log entry includes the following fields:
 * **Tokens used** - Input and output token counts.
 * **Triggered rules** - Which rules fired during processing.
 * **Blocked status** - Whether the request or response was blocked.
+* **Stand-ins** - For a proxy request whose values were replaced with [stand-ins](../security-rules/detecting-pii/pseudonymization.md) (preview), how many distinct values were replaced, shown when at least one was. Its request and response bodies are logged with the stand-ins, as the model receives them. A [LiteLLM guardrail](../integrations/litellm.md#stand-ins) pre-call entry shows the count too; it stores no text of the call.
 
 ## Using the Logs page
 
@@ -154,7 +155,7 @@ The panel's header shows the verdict, the event and its time, a one-sentence sum
 
 | Section     | What it shows |
 | ----------- | ------------- |
-| **Summary** | Status (with the HTTP status code), event, direction, time, model, rules, conversation, and any error. **Filter** beside a value narrows the list to it; **Exclude** leaves it out. |
+| **Summary** | Status (with the HTTP status code), event, direction, time, model, rules, conversation, how many values were replaced with stand-ins, and any error. **Filter** beside a value narrows the list to it; **Exclude** leaves it out. |
 | **Message** | The input and the output, as plain text. When masking changed a text, **Show delivered text** shows what was passed on. Also **Translate** (see [Translate](#translate)), how long the text is still kept, and **Attachments of this turn**. When there is no text, the section says why — for example "Text expired (kept 48 h)" or "Text is not logged on this route". |
 | **Checks**  | One line per check: **Matched policies**, **Would-have-matched (not applied)**, **LLM detection**, **Context analysis**, **URL reputation** and **LiteLLM**. Click a line for its details. "not recorded" means the entry has no record of that check, not that the check found nothing. |
 | **Timing**  | The duration and where it went: input filter, model, output filter, queue. |
@@ -188,7 +189,7 @@ The chat is built from log entries only, so it shows a text only while your proj
 **Events of this conversation** opens the conversation's entries in the Events list. Entries that carry only a job id — a file check, a failed step — are not in that list; the chat shows them in their turns.
 
 {% hint style="info" %}
-`conversation_id` is captured for **async jobs and SDK streaming**. Synchronous drop-in proxy requests (`/v1/chat/completions`, `/v1/messages`) don't carry it. To read one of them as a chat, open it and click **Open as chat**: it shows the request's messages with their roles (system, user, assistant, tool) and the reply.
+`conversation_id` is captured for **async jobs and SDK streaming**. Synchronous drop-in proxy requests (`/v1/chat/completions`, `/v1/messages`) don't carry it. To read one of them as a chat, open it and click **Open as chat**: it shows the request's messages with their roles (system, user, assistant, tool) and the reply. In a request whose values were replaced with [stand-ins](../security-rules/detecting-pii/pseudonymization.md), the header says how many, so you do not take one for the real value, and each stand-in a rule placed is marked. There are no marks on an error entry, which keeps no rule results to place them, nor for values declared in the [`X-CollieAi-Pseudonymize`](../security-rules/detecting-pii/pseudonymization.md#declaring-values-for-a-request) header, which are not a rule: they are in the count only.
 {% endhint %}
 
 ### Files

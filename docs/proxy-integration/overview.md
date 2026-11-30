@@ -66,6 +66,7 @@ CollieAi metadata is returned via response headers, keeping the response body 10
 | `X-Collie-Duration-Ms` | integer | Proxy processing time in milliseconds. For non-streaming this is the full round-trip; for streaming it reflects setup time (auth + input filtering) since headers are sent before the stream begins. |
 | `X-Collie-Proxied-At`  | integer | Unix timestamp when the request was processed.                                                                                                                                                       |
 | `X-Collie-Api-Version` | string  | API version (currently `v1`).                                                                                                                                                                        |
+| `X-Collie-Pseudonymized` | integer | On a completion or stream of a request an enforcing [stand-in](../security-rules/detecting-pii/pseudonymization.md) rule checked (preview): how many distinct values were replaced, `0` when none. |
 
 These headers are included on responses that reach the proxy pipeline (200, 400 policy blocks, 429 rate limits, upstream errors). Early rejections before the proxy runs (401 auth, 403 IP block, 422 validation) do not include them. They do not interfere with standard OpenAI SDK parsing.
 

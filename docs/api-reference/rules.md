@@ -1,7 +1,7 @@
 ---
 description: >-
   CollieAi Rules API — create, list, update, delete, and test security rules
-  within a policy via /api/v1/policies/{policy_id}/rules, with all 13 rule types.
+  within a policy via /api/v1/policies/{policy_id}/rules, with all 14 rule types.
 icon: sliders-simple
 ---
 
@@ -44,6 +44,7 @@ The project-independent endpoints under `/api/v1/policies/{policy_id}/rules` are
 | `qwen3guard_stream`  | Streaming guard — safety check of model output (Output only) |
 | `tool_access`        | Allow or deny MCP tool calls by server and tool name    |
 | `file_policy`        | What the structural signals of an attached file decide (preview, one per policy) — see [File policy](../security-rules/blocking-threats/file-policy.md) |
+| `pii_entity`         | People's names and postal addresses, found by a local entity model (preview) — see [Names and addresses](../security-rules/detecting-pii/names-and-addresses.md) |
 
 ### Targeting
 

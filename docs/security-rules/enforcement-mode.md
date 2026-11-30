@@ -50,6 +50,10 @@ When a rule runs in monitor mode:
 
 The message passes through as if the rule did not exist, but you get full visibility into what _would have_ happened.
 
+{% hint style="warning" %}
+**A stand-in rule in monitor mode protects nothing.** A [pseudonymization](detecting-pii/pseudonymization.md) rule (a mask with a stand-in replacement) in monitor mode only counts the values it would replace. The values go to the model provider as they are, and nothing is restored. Enforce the rule for the provider to receive stand-ins.
+{% endhint %}
+
 ### Example: Triggered Rule in Monitoring Mode
 
 In a proxy response or webhook payload, a monitoring rule appears like this:
