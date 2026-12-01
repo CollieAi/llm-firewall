@@ -58,7 +58,7 @@ Fast multi-pattern matching against word lists. Ideal for organization-specific 
 ### [Names and Addresses](names-and-addresses.md) (preview)
 
 People's names and postal addresses, found by a local multilingual entity model in English,
-German, Polish and Russian — inflected forms included. Preview, needs enabling; a `mask` rule
+German, Polish and Russian — inflected forms included. Preview, on at app.collieai.io; a `mask` rule
 of this type replaces them with stand-ins and restores them in the reply.
 
 **Use when detecting:**

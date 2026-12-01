@@ -353,6 +353,12 @@ curl https://app.collieai.io/v1/jobs/job_abc123def456 \
 }
 ```
 
+Once a final job is past both its `expires_at` and the project's `body_retention_hours`, its content is cleared
+([Job records](../projects-and-policies/data-retention.md#job-records-async-jobs-api)): both results still come back,
+with `filtered_content` and `filtered_history` `null`, and each triggered rule's `match_info` without the matched
+text; `webhook_delivery.last_error` keeps only the status of your endpoint's answer (`HTTP 400`). The list
+(`GET /v1/jobs`) reads the same way.
+
 ### File result (preview)
 
 A job with `attachments` has `file_result` once its Input phase is finalized; the key is

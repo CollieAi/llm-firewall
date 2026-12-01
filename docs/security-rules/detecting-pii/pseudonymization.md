@@ -62,7 +62,8 @@ What pseudonymization is **not**:
   the values — a job title, a rare event, a place.
 * It does not mean that no personal data reaches the provider. Only the values your rules
   recognise are replaced.
-* It does not guarantee an unchanged answer.
+* It does not guarantee an unchanged answer (see [Measured answer quality](#measured-answer-quality)
+  for what was measured).
 * A rule in **Monitor** replaces nothing. It only counts what it would replace; the values go
   to the model as they are.
 
@@ -247,6 +248,36 @@ Beyond the last column above, an answer refers to the stand-in, not to your valu
 model computes on the value (sums its digits, sorts or counts it), quotes part of it ("the
 account ending in …" — except a card's last four, which are your card's), or uses what it knows
 about a real entity behind it.
+
+### Measured answer quality
+
+Stand-ins were measured against the same requests sent unchanged, on invented data in English,
+German, Polish and Russian, with `gpt-6-luna` and `claude-haiku-5-5` through the providers' APIs.
+Each model answered 1,000 tasks per language whose answer can be checked exactly — extracting
+IBANs, cards, e-mail addresses, phone numbers and URLs to JSON, drafting a reply that quotes an
+account or a number, filling in a configuration that holds a key, sums and date arithmetic — and
+five-turn conversations that refer back to earlier values. Every value in a task was replaced,
+and a reply counted as correct only when, after restoring, it carried your original values.
+
+* On the 1,000 tasks, in every language and with both models, stand-ins cost less than two
+  points of accuracy at 95 % confidence: the measured differences were between −0.6 and +0.4
+  points, and the largest loss the measurement allows is 1.1 points (Polish, `gpt-6-luna`).
+* The conversations (25 per language) have no such bar. Over all four languages, turns were
+  answered correctly 79.2 % of the time without stand-ins and 81.0 % with them for `gpt-6-luna`,
+  92.0 % and 92.4 % for `claude-haiku-5-5`.
+* Per data type the same holds, except BIC codes with `gpt-6-luna`: in two of 128 tasks the
+  model copied the IBAN stand-in next to the BIC with a character changed or dropped, so that
+  value did not come back. With `claude-haiku-5-5` BIC codes met the bar. Dictionary terms, and national ids
+  with `gpt-6-luna`, had too few tasks to decide.
+* Restoring never wrote one of your values where the model had not written its stand-in. Of the
+  stand-ins the models wrote back, 0.22 % (`gpt-6-luna`) and 0.04 % (`claude-haiku-5-5`) stayed
+  in the reply unrestored.
+* A smaller check with `claude-opus-5-5` (200 tasks, no conversations) scored the same with and
+  without stand-ins.
+
+Not measured: other and larger models, names and addresses, and open-ended tasks — summaries,
+translations, letters, questions over long texts — whose answers have no single correct form.
+Results on your traffic and with other models can differ.
 
 ## Coverage
 
@@ -471,8 +502,11 @@ the input check returns what the model may see, and the output check restores wh
   ends `failed` rather than return them. A job whose input check replaced values restores its
   reply also after the deployment turned stand-ins off.
 * The job keeps your original message, the stand-in text and the values that were replaced until
-  it is removed, and each webhook carries the text with stand-ins beside the text with your
-  values. Your original turns stay on the job only until the input check ends.
+  its content is cleared — once it is final and past both its `expires_at` and the project's body
+  retention ([Job records](../../projects-and-policies/data-retention.md#job-records-async-jobs-api)) —
+  and each webhook carries the text with stand-ins beside the text with your values. Your original
+  turns stay on the job only until the input check ends. Database backups keep job records until
+  they age out, 14 days by default.
 * The SDKs follow these rules for you ([Python](../../sdks/python-sdk.md#stand-ins-preview),
   [Node](../../sdks/node-sdk.md#stand-ins-preview), [.NET](../../sdks/dotnet-sdk.md#stand-ins-preview)):
   the input check takes `history` and returns `filtered_history` and `pseudonymized`, and refuses
@@ -645,8 +679,8 @@ which protects them exactly, whatever the model finds.
 
 **Why are names tokens and not realistic names?** A realistic name drawn from any pool can be a
 living person's, and Polish and Russian replies decline names in ways that cannot always be
-restored exactly. Realistic names are being evaluated; names stay tokens until the evaluation
-shows they are better.
+restored exactly. Realistic names were not part of the measured evaluation, so names stay
+tokens.
 
 **Can I keep tokens instead of realistic values?** Yes: set `"surrogate_style": "token"` on
 the rule, or switch on **Neutral tokens only** in the dashboard.

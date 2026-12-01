@@ -55,6 +55,35 @@ Bodies cannot outlive the log row that holds them. The API returns `422 retentio
 * **Body expiry hint**: every log detail shows when the body expires (`Body expires: in 36h` / `expired`). When a body has already been nulled, you'll see "expired" instead of the JSON.
 * **Project-scoped**: each project has its own retention. Changing one project's retention doesn't affect any other.
 
+## Job records (async jobs API)
+
+A job of the [async jobs API](../async-jobs/overview.md) is kept in CollieAi's database, apart from the logs, so that
+you can read its result with `GET /v1/jobs/{job_id}`. The project's `body_retention_hours` applies to its content too:
+
+* **What is cleared:** the job's input and output text — as you sent it and as filtered — the earlier turns and
+  stand-ins of a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md#the-jobs-api), and the bodies
+  of the webhooks sent for it (the request CollieAi sent and your endpoint's answer). A delivery error that quoted
+  the start of your endpoint's answer keeps only its status (`HTTP 400`). The rules that fired keep their name,
+  type and decision, without the matched text. All of it is cleared together; a webhook attempt made after that
+  stores no body.
+* **When:** once the job has reached a final status (`completed`, `failed`, `expired`, `inbound_blocked` or
+  `outbound_blocked`) and is past both its `expires_at` and `body_retention_hours` counted from when it ended. A job
+  with a webhook also waits until an hour has passed since it ended and since its last delivery attempt, so that no
+  retry is still to come. With `body_retention_hours = 0` that is as soon as the job is final, delivered and past
+  `expires_at`; an input check that a stream session may still claim keeps its text until its `expires_at`,
+  whatever the retention.
+* **After that,** `GET /v1/jobs/{job_id}` and `GET /v1/jobs` still return the job: its status, timestamps,
+  metadata, and each result's verdict (`allowed`, `blocked`, `block_message`) and `triggered_rules`, with
+  `filtered_content` and `filtered_history` `null`. The job record itself stays until the project is deleted.
+* **Conversations:** a job whose content was cleared is no longer one of the earlier messages that
+  [LLM Detection](../security-rules/blocking-threats/llm-detection.md) reads with a new message of the same
+  `conversation_id`.
+* **Not yet final:** a job still waiting — for example for a response you never submit — keeps its content.
+* **Backups:** database backups keep job records, content included, until they age out — 14 days by default.
+
+app.collieai.io clears job content this way; a self-hosted deployment turns it on in its configuration. Content
+cleared is not recoverable.
+
 ## Choosing values
 
 Some starting points by use case:
@@ -100,5 +129,7 @@ To extend the grace window (or shorten it) before applying the migration, edit s
 ### Frequently asked questions
 
 **Can I control how long CollieAi stores my data?** Yes. Each project sets `body_retention_hours` for request and response bodies and `log_retention_days` for metadata, so you can keep bodies briefly for confidentiality while retaining the audit trail as long as compliance requires.
+
+**Does body retention apply to async jobs?** Yes. A job's input and output text, its stand-ins and its webhook bodies are cleared once the job is final and past both its `expires_at` and `body_retention_hours`; the job's status, verdicts and the rules that fired stay readable. See [Job records](#job-records-async-jobs-api).
 
 **Can CollieAi avoid storing request bodies for sensitive workloads?** Yes. Set `body_retention_hours = 0` and bodies are never persisted — the next storage merge nulls them within seconds, which suits high-sensitivity or strictly regulated tenants.

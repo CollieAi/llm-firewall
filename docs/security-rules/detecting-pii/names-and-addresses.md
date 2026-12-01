@@ -2,18 +2,18 @@
 description: >-
   How the CollieAi Names & Addresses rule finds people's names and postal
   addresses with a local entity model and replaces them with stand-ins before
-  a request reaches the model provider. Preview, needs enabling.
+  a request reaches the model provider. Preview, on at app.collieai.io.
 icon: user
 ---
 
 # Names and addresses
 
 {% hint style="info" %}
-**Status: preview — needs enabling.** The deployment turns the entity model on. Until it does,
-creating or enabling a `pii_entity` rule answers `422 pii_entity_disabled`, and saving one also
-needs [pseudonymization](pseudonymization.md) enabled (`422 pseudonymization_disabled`), whatever
-its decision. The behaviour on this page may still change while it is in
-preview.
+**Status: preview — on at app.collieai.io.** Other deployments need to turn the entity model on;
+until they do, creating or enabling a `pii_entity` rule answers `422 pii_entity_disabled`, and
+saving one also needs [pseudonymization](pseudonymization.md) enabled
+(`422 pseudonymization_disabled`), whatever its decision. The behaviour on this page may still
+change while it is in preview.
 {% endhint %}
 
 ## What does the rule do?

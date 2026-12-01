@@ -108,6 +108,13 @@ Set a custom expiration when [creating the job](creating-jobs.md):
 
 Expiration is most relevant in the separate two-hook pattern, where the job waits in `awaiting_response` for you to submit the LLM response. If your LLM calls take a long time, increase the TTL accordingly.
 
+### Content retention
+
+A job's text — input and output, as sent and as filtered — and its webhook bodies are cleared once the job is in a
+final status and past both its `expires_at` and the project's `body_retention_hours`, counted from when it ended. The
+job stays readable afterwards, with its status, verdicts and triggered rules, and `filtered_content` `null`. See
+[Data retention › Job records](../projects-and-policies/data-retention.md#job-records-async-jobs-api).
+
 ***
 
 ## Queue Monitoring
