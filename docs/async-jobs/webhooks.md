@@ -20,6 +20,15 @@ CollieAi delivers filtering results to your application via webhooks. Each webho
 | `job.outbound_complete` | Output filtering finished. The filtered response is in `data.filtered`. |
 | `job.outbound_blocked`  | Output content was blocked by a policy rule.                            |
 
+On a deployment that uses stand-ins on the jobs API, the input events also carry
+`data.pseudonymized` — the number of values a
+[stand-in rule](../security-rules/detecting-pii/pseudonymization.md) (preview) replaced, `null` when
+no rule enforces stand-ins — and `data.filtered_history`, the turns you sent in `history` in
+stand-in form, or `null` (see [Stand-ins](../api-reference/jobs.md#stand-ins-preview)). Under a
+stand-in rule the input event carries your original message beside the stand-in text, and the
+output event the reply as you submitted it, with its stand-ins, in `data.original` and, unless an
+output rule blocked it, the reply with your values restored in `data.filtered`.
+
 ***
 
 ## Payload Format

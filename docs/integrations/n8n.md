@@ -79,12 +79,15 @@ before the key leaves n8n. Saving it checks the key against your project.
 |---|---|
 | Text | The text to check. An empty text is an error |
 | Conversation ID | Optional. Groups the turns of one conversation in CollieAi [Logs](../monitoring/logs.md), for example the Chat Trigger's `sessionId` |
+| Restore Stand-Ins in Check Output | Check Input only, off by default. The check waits for the model's reply, so that Check Output can give your user's values back in it, see [Stand-ins](#stand-ins-preview) |
+| Input Check Job ID | Check Output only, empty by default. The `collieai.jobId` of a Check Input with **Restore Stand-Ins in Check Output** on: the reply is checked on that check's job, see [Stand-ins](#stand-ins-preview) |
 | Options → Timeout | Seconds to wait for the verdict once the check is created. Default 30 |
 | Options → Include Match Details | Adds each rule's match details. Off by default: for pattern rules they hold the matched text, which n8n keeps in its execution history |
 
 Each check is one call against your plan's monthly quota, see
 [Plans and billing](../getting-started/plans-and-billing.md): checking a turn
-with both operations costs two.
+with both operations costs two, or one when Check Output takes the reply on
+Check Input's job (**Input Check Job ID**).
 
 ### Output
 
@@ -133,6 +136,59 @@ A typical chat workflow:
 Chat Trigger → CollieAi (Check Input) → IF allowed → AI Agent → CollieAi (Check Output) → IF allowed → reply
                                          └ else → reply with collieai.blockMessage       └ else → reply with collieai.blockMessage
 ```
+
+### Stand-ins (preview)
+
+A [stand-in rule](../security-rules/detecting-pii/pseudonymization.md)
+replaces your user's values, such as an IBAN or an e-mail address, with
+realistic stand-ins before the model sees them. To get the values back in
+the model's reply, with node version 0.2.0 or later:
+
+1. In **Check Input**, turn on **Restore Stand-Ins in Check Output**. Its
+   `collieai.text` is the message with stand-ins: give the model that text.
+2. In **Check Output**, set **Input Check Job ID** to that check's job ID,
+   for example `{{ $('Check Input').item.json.collieai.jobId }}`, with the
+   name of your Check Input node. The reply is checked on that job: Output
+   rules check it as the model wrote it, with the stand-ins, and its
+   `collieai.text` has your user's values in their place.
+
+```
+Chat Trigger → Check Input (Restore Stand-Ins in Check Output on) → IF allowed → AI Agent
+             → Check Output (Input Check Job ID: Check Input's collieai.jobId) → IF allowed → reply
+```
+
+What to know:
+
+* Only the values of the turn itself come back. An AI Agent's memory keeps
+  what the agent sent and received, the stand-ins, so a value from an
+  earlier turn that the model repeats is not restored: it stays a stand-in,
+  or is masked with a label when the stand-in rule's direction is Input and
+  Output. For an agent with memory, use [the proxy](#the-proxy) instead: it
+  sees the whole conversation on every model call and restores all of it.
+* Set the Conversation ID to the Chat Trigger's `sessionId`: a value then
+  keeps the same stand-in on every turn of the conversation.
+* Without **Input Check Job ID**, Check Output checks the reply on its own
+  and restores nothing: the reply keeps the stand-ins, and a stand-in rule
+  with direction Input and Output masks each with a label.
+* It needs a deployment that uses stand-ins on the jobs API, which the
+  deployment turns on separately; app.collieai.io does not yet. Where it
+  does not, the stand-in rule masks each value in Check Input's
+  `collieai.text` with a label, such as `[IBAN_REDACTED]`, and Check Output
+  returns the reply as the Output rules leave it: nothing is restored. The
+  option and **Input Check Job ID** still work, with the labels in place of
+  stand-ins. The proxy credential uses stand-ins wherever the deployment has
+  pseudonymization on.
+* A Check Input job with the option waits for one reply, for an hour. If
+  Check Output's **Input Check Job ID** names a job that cannot take one —
+  the option was off, the input was blocked, a reply was already submitted,
+  the hour has passed, or the job belongs to another project — the check
+  fails with code `reply_not_accepted`.
+* The workflow the [Get Started](https://app.collieai.io/app/get-started?option=n8n)
+  panel gives you has the option off, since the Starter policy has no
+  stand-in rule. When you add one, turn the option on and set **Input Check
+  Job ID** as above.
+* n8n keeps the text with stand-ins and the text with your user's values in
+  its execution history, see [Execution data](#execution-data).
 
 ### Errors
 

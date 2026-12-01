@@ -36,6 +36,8 @@ Create a new async job.
 | `client_deadline_at` | string  | No       | With `attachments`: the moment (ISO 8601, your clock) after which you will not apply the verdict. |
 | `client_now`         | string  | No       | With `client_deadline_at`: your clock when you send the request, so the server can correct the deadline for clock skew. |
 | `attachments_budget_s` | number | No      | With `attachments` and no `client_deadline_at`: the time for the files in seconds, counted from when the server receives the request (above 0, at most 90). Default: 10. |
+| `conversation_id`    | string  | No       | An id of your own, the same on every turn of one conversation (at most 128 characters). It groups the turns in Logs and keeps [stand-ins](#stand-ins-preview) the same across turns. Not a key to anything. |
+| `history`            | array   | No       | Preview. The earlier turns you will send to your model with this message, oldest first, as you keep them: `[{"role": "user", "content": "..."}]`, roles `system`, `developer`, `user` or `assistant`, text only. Read only under an enforcing stand-in rule, on a deployment that uses stand-ins on the jobs API, which returns them in stand-in form; see [Stand-ins](#stand-ins-preview). At most 256 turns and 500,000 characters. Requires `message_input` (or the legacy `message`); not with `input_job_id`. |
 
 ### Input-gate claims (`input_job_id`)
 
@@ -137,6 +139,102 @@ curl -X POST https://app.collieai.io/v1/jobs \
 | `422`  | `file_analysis_unavailable`     | File analysis is not enabled on this deployment.                     |
 | `422`  | — (`error.type`: `validation_error`) | More than 3 attachments, or `attachments_budget_s` outside (0, 90]. |
 
+### Stand-ins (preview)
+
+{% hint style="info" %}
+**Status: preview — needs enabling.** The deployment turns stand-ins on for the jobs API
+separately from the proxy; app.collieai.io does not use them on the jobs API yet. Where it does,
+the reply you submit to `POST /v1/jobs/{job_id}/response`, or stream in
+[chunks](#post-v1jobsjob_idchunks), comes back with your values restored.
+{% endhint %}
+
+Where the deployment does not use stand-ins on the jobs API, a stand-in rule acts on a job as an
+ordinary mask rule: the input check masks the values with a label such as `[IBAN_REDACTED]` (in
+Monitor it only reports them), nothing is restored, and none of the refusals below applies but
+the one of `X-CollieAi-Pseudonymize`.
+`history` is checked for its shape but not read, and `inbound_result` carries no `pseudonymized`
+key. The rest of this section applies where the deployment uses stand-ins on the jobs API.
+
+When the project's policy has an enforcing [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) (direction `inbound` or `all`),
+the input check returns your values replaced with stand-ins: send the model what it returns,
+never your own text.
+
+* `inbound_result.filtered_content` is the message in stand-in form.
+* `inbound_result.filtered_history` is the turns you sent in `history`, in stand-in form, in
+  the same order and roles. Send them to the model with `filtered_content`.
+* `inbound_result.pseudonymized` is the number of distinct values replaced: `0` when a stand-in
+  rule found nothing, `null` when no rule enforces stand-ins (then send your own turns).
+* A value gets the same stand-in on every turn of a conversation — the same `conversation_id`,
+  or, without one, the same first `user` turn — so a turn you send again comes back exactly as
+  the model saw it before.
+* Stand-in rules read `history`; the other rules check the message only, as before.
+* A [Names and addresses](../security-rules/detecting-pii/names-and-addresses.md) rule reads the
+  turns and the message in one check of the entity model: a conversation longer than the
+  deployment's limit for that check — which can be lower than what `history` accepts — ends the
+  job `failed`.
+
+Under an enforcing stand-in rule these creates are refused, and no job is created:
+
+| Status | Code | When |
+| --- | --- | --- |
+| `422` | `pseudonymization_unsupported_request` | The create carries `message_output` with an input, `attachments`, or `context`. Put text the model reads into the message or `history`. |
+
+The `X-CollieAi-Pseudonymize` header is not read on the jobs API: a create that carries it is
+refused with `422 pseudonymization_unsupported_request`, whatever the policy.
+
+When the values cannot be replaced — a value a stand-in rule recognises inside a longer word, a
+stand-in rule that could not run — the job ends `failed` and holds no stand-in text. Do not call
+the model with that input.
+
+**Restoring the reply.** Submit the model's reply, as it wrote it, to the job that ran the input
+check (`POST /v1/jobs/{job_id}/response`), or to a session that claimed that check with
+`input_job_id`. The output rules check the reply with the stand-ins in it and let them through;
+then the stand-ins are written back as your values.
+
+* `outbound_result.filtered_content` and the output webhook's `data.filtered` are the reply with
+  your values; the webhook's `data.original` is the reply as you submitted it.
+* A job restores only what its own input check replaced, in the message and in `history`. A
+  stand-in from an earlier turn that you did not send in `history` stays a stand-in.
+* A job created with only `message_output` has no input check and restores nothing. A session that
+  runs its own input check, instead of claiming one, restores only what that check found: claim
+  the check with `input_job_id`.
+* Inside a link, a stand-in is restored only when the link is one your input carried, unchanged
+  (see [Links in the reply](../security-rules/detecting-pii/pseudonymization.md#links-in-the-reply)).
+* With a stand-in rule whose Direction is All, any other value of its kind in the reply — one the
+  model made up — is masked with a label, such as `[IBAN_REDACTED]`.
+* A blocked reply is not restored.
+* When the job's stand-ins cannot be read back, the job ends `failed` rather than return the
+  reply with them.
+* A job whose input check replaced values restores its reply also after the deployment turned
+  stand-ins off.
+
+**Streaming the reply.** Push the model's reply as [chunks](#post-v1jobsjob_idchunks) to the job
+that ran the input check, or to a session that claimed it with `input_job_id`: the emits — in the
+chunk answers and on the [SSE stream](#get-v1jobsjob_idstream) — carry your original values where
+the model wrote their stand-ins. A stand-in is let through by the output rules, and a value the
+model wrote itself is checked as usual. Text that could still be the start of a stand-in is held
+back until the next chunk shows how it goes on, and the final chunk lets out the rest. Every
+chunk of a job whose own input check has not finished waits for it (`503 chunk_inbound_pending`
+past the wait); a session that claimed an input check never waits. A stand-in inside a link is
+restored only when the input check's text carried that link. The chunk entries in the logs hold
+the reply as the model wrote it, with its stand-ins, and the input check's count. The policy must
+be one the chunk route can stream: a policy whose only rules check input — stand-in rules of
+Direction Input among them — has nothing to filter on output, and its chunks are refused with
+`400 chunk_streaming_unsupported`; send the completed reply to `/response` instead. A stand-in
+rule of Direction All also masks output, so it counts as an output rule that masks.
+
+An `inbound_result` without the `pseudonymized` key comes from a job the server did not check
+for stand-ins: a deployment that does not use stand-ins on the jobs API, a job created before the
+feature, or a session that claimed an input check with `input_job_id`, whose input result is on
+the referenced job. Its `history` was not read. Nor was
+it when `pseudonymized` is a number and `filtered_history` is `null` although you sent `history`
+(a job created during an upgrade): do not send those turns to the model; run the input check
+again.
+
+The job keeps your original message, the stand-in text and the replaced values until it is
+removed, and each webhook carries the text with stand-ins beside the text with your values; your
+original turns stay on the job only until the input check ends.
+
 ### Field Behavior
 
 CollieAi never calls your LLM — you do. Depending on which fields you send, a job either filters the input and waits for you to submit the LLM response, or filters input and output together in one call.
@@ -183,7 +281,7 @@ curl -X POST https://app.collieai.io/v1/jobs \
 | ------ | ------------------------------------------------------------------ |
 | `400`  | Invalid request (e.g. both `message` and `message_input` provided) |
 | `401`  | Missing or invalid API key                                         |
-| `422`  | Validation error                                                   |
+| `422`  | Validation error, or a create stand-ins cannot cover (`pseudonymization_unsupported_request`, see [Stand-ins](#stand-ins-preview)) |
 
 ***
 
@@ -221,7 +319,9 @@ curl https://app.collieai.io/v1/jobs/job_abc123def456 \
     "block_message": null,
     "triggered_rules": [],
     "threat_intel_observations": [],
-    "llm_detection_stages": []
+    "llm_detection_stages": [],
+    "pseudonymized": null,
+    "filtered_history": null
   },
   "outbound_result": {
     "allowed": true,
@@ -458,6 +558,8 @@ A record for a message that phase 2 cleared, shortened:
 
 Submit an LLM response for a job in `awaiting_response` status. CollieAI evaluates the response against output rules.
 
+Under a [stand-in rule](#stand-ins-preview), submit the reply as the model wrote it, with its stand-ins: the job's output result carries it with your values restored, unless an output rule blocks it.
+
 **URL:** `https://app.collieai.io/v1/jobs/{job_id}/response`
 
 **Auth:** Bearer token (API key `clai_xxx`)
@@ -566,7 +668,7 @@ curl -X POST https://app.collieai.io/v1/jobs/job_abc123def456/chunks \
 | ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sequence` | integer | Echo of the submitted sequence.                                                                                                                                  |
 | `accepted` | boolean | Always `true` on a `200` response. Errors return the standard `{"error": {...}}` envelope instead.                                                               |
-| `emits`    | array   | Filtered safe chunks. May be empty if the upstream chunk is fully held back in the engine's stable-window buffer. Forward `content` to your end user in order.   |
+| `emits`    | array   | Filtered safe chunks. May be empty if the upstream chunk is fully held back in the engine's stable-window buffer. Forward `content` to your end user in order. Under a [stand-in rule](#stand-ins-preview), `content` carries your original values where the model wrote their stand-ins. |
 | `finished` | boolean | `true` once the session is terminal (final flush completed OR a rule fired a block). After `finished=true`, further submits return `409 chunk_session_finished`. |
 
 Each emit:
@@ -585,7 +687,7 @@ All errors use the OpenAI-compatible `{"error": {"message", "type", "code"}}` en
 
 | Status | Code                          | Description                                                                                                                                                                      |
 | ------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `chunk_streaming_unsupported` | The project's active policy can't be served by the streaming engine (a full-context **enforcing** rule, `streaming_mode = "buffered"`, a multi-rule policy that can mutate text, or `STREAMING_MODES_ENABLED=false` on the host). Monitor-only rules do **not** cause this — they stream and observe. |
+| `400`  | `chunk_streaming_unsupported` | The project's active policy can't be served by the streaming engine (no output rule at all, a full-context **enforcing** rule, `streaming_mode = "buffered"`, a multi-rule policy that can mutate text, or `STREAMING_MODES_ENABLED=false` on the host). Monitor-only rules do **not** cause this — they stream and observe. |
 | `401`  | -                             | Missing or invalid API key.                                                                                                                                                      |
 | `404`  | -                             | Job not found or not owned by the API key's project.                                                                                                                             |
 | `409`  | `chunk_sequence_conflict`     | `sequence` is not the next expected value (gap, or re-submitting an old sequence after later ones were accepted). Response includes `expected_sequence` and `received_sequence`. |
@@ -593,11 +695,11 @@ All errors use the OpenAI-compatible `{"error": {"message", "type", "code"}}` en
 | `409`  | `chunk_session_finished`      | A prior chunk had `is_final=true` or a rule fired a block. Create a new job to start a new stream.                                                                               |
 | `409`  | `chunk_concurrent_submit`     | Another submit for the same job is in-flight. Submissions for one job must be serial; wait for the prior response.                                                               |
 | `409`  | `chunk_policy_changed`        | The project's policy changed mid-stream. Create a new job to use the updated policy.                                                                                             |
-| `409`  | `chunk_session_unrecoverable` | The session entered a state no retry can repair — a stream gap from a prior commit failure, lost or foreign emit history, lost session state, or corrupt/unreadable session state. Create a new job.                               |
+| `409`  | `chunk_session_unrecoverable` | The session entered a state no retry can repair — a stream gap from a prior commit failure, lost or foreign emit history, lost session state, or corrupt/unreadable session state (the job's stand-ins included). Create a new job.                               |
 | `410`  | -                             | The job is past its `expires_at`. A non-terminal job is flipped to `expired`; a job that already reached a terminal status keeps it. Create a new job.                            |
 | `503`  | `chunk_persistence_unavailable` | A storage step ended in a state the server can't fully vouch for. Retrying the same sequence is **always safe**; what the retry does depends on the branch (the error `message` says which): re-process or replay the chunk (storage failed at an unknown point), record — or land on — the session's terminal state (a fatal condition whose marker write is unsettled; the retry may answer `409 chunk_session_unrecoverable`), or repair the job's status record (the chunk itself is already committed). Retry with backoff. |
 | `503`  | `chunk_resolution_unavailable` | The server could not **resolve** the project's policy — a dependency was unreachable, not a policy problem. Retry the same sequence with backoff; retries are safe via idempotency. |
-| `503`  | `chunk_inbound_pending`       | Only on the final chunk (`is_final: true`): it completes the job, so it waits a few seconds for the job's input check, and the check has still not passed. Seen when a job created with `message_input` and no `input_job_id` streams faster than its own input check. Retry the same sequence with backoff. A blocked or failed input check answers `409` instead (the job is terminal). |
+| `503`  | `chunk_inbound_pending`       | On the final chunk (`is_final: true`), which completes the job — and on every chunk when an enforcing [stand-in rule](#stand-ins-preview) checked the input on a deployment that uses stand-ins on the jobs API, since the chunks restore from what that check returns: the chunk waits a few seconds for the job's input check, and the check has still not passed. Seen when a job created with `message_input` and no `input_job_id` streams faster than its own input check. Retry the same sequence with backoff. A blocked or failed input check answers `409` instead (the job is terminal). |
 | `504`  | `chunk_filter_timeout`        | Filtering exceeded the per-chunk budget. Retry the same sequence with backoff.                                                                                                   |
 
 ***
@@ -706,7 +808,7 @@ curl "https://app.collieai.io/v1/jobs?page=1&page_size=10&status_filter=complete
 
 ### Response -- `200 OK`
 
-Abridged. Each item also has `inbound_result`, `outbound_result`, `context_result`, `blocked_by`, `input_job_id` and `expires_at`, as in `GET /v1/jobs/{job_id}`, and `file_result` on a job with attachments. In a list, `block_message` and `webhook_delivery` are always `null`.
+Abridged. Each item also has `inbound_result`, `outbound_result`, `context_result`, `blocked_by`, `input_job_id` and `expires_at`, as in `GET /v1/jobs/{job_id}`, and `file_result` on a job with attachments. In a list, `block_message` and `webhook_delivery` are always `null`, and an `inbound_result` carries `pseudonymized` but never `filtered_history`.
 
 ```json
 {

@@ -107,7 +107,7 @@ Requests from the Playground show in Logs, but do not count as a connected app.
 
 The **Last request** card on Get Started shows your latest request within seconds: when it arrived, through which option, and whether it went through, was blocked by the policy, is still being processed or failed — with the reason. If the provider key is missing or the provider refused it, the card says so, with a button to **Provider tokens**.
 
-A LiteLLM call is checked twice, before the model and after it. The card shows the two checks as one request, or one of them as **LiteLLM guardrail · pre-call** or **post-call** while it is alone. n8n checks are shown one at a time, as **n8n · Check Input** or **n8n · Check Output**; a call through the proxy shows as the OpenAI-compatible proxy.
+A LiteLLM call is checked twice, before the model and after it. The card shows the two checks as one request, or one of them as **LiteLLM guardrail · pre-call** or **post-call** while it is alone. n8n checks are shown one at a time, as **n8n · Check Input** or **n8n · Check Output**, or as one request, **n8n**, when Check Output takes the reply on Check Input's check (see [Stand-ins](../integrations/n8n.md#stand-ins-preview)); a call through the proxy shows as the OpenAI-compatible proxy.
 
 Before the first call, a LiteLLM proxy that has started shows **CollieAi connection is ready**: the guardrail reached CollieAi. That is not a request from your app. Send a non-streaming chat call through the proxy to confirm the guardrail runs on your traffic. **Some rules could not run on this request** means the check was incomplete: some rule of the policy did not run on it.
 

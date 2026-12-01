@@ -35,8 +35,21 @@ Authorization: Bearer clai_xxx
 | `metadata`           | object  | No       | Custom key-value pairs passed through to webhooks        |
 | `expires_in_seconds` | integer | No       | Job expiration time (default: 3600, max: 604800)         |
 | `inbound_only`       | boolean | No       | Mark job complete after input filtering (default: false) |
+| `conversation_id`    | string  | No       | Your id for the conversation, the same on every turn (at most 128 characters) |
+| `history`            | array   | No       | Preview. The earlier turns you will send to your model, oldest first (`[{"role", "content"}]`) — read under a stand-in rule where the deployment uses stand-ins on the jobs API, see below |
 
 \* At least one message field is required.
+
+{% hint style="info" %}
+**Stand-ins (preview).** When your policy replaces personal data with
+[stand-ins](../security-rules/detecting-pii/pseudonymization.md) and the deployment uses them on the
+jobs API (it turns them on separately; app.collieai.io does not yet), send the earlier turns of the
+conversation in `history`, as you keep them. The input check returns the message and the turns in
+stand-in form (`filtered_content`, `filtered_history`): send your model those, never your own text.
+Submit the model's reply to this job's `/response`, as the model wrote it: the output result
+carries it with your values restored, unless an output rule blocks it. See
+[Stand-ins](../api-reference/jobs.md#stand-ins-preview) for the fields, the refusals and restore.
+{% endhint %}
 
 ### Field Combination Behavior
 

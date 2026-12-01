@@ -93,13 +93,20 @@ Each entry in the `patterns` array:
 | `pattern`     | string  | **Yes**  | -                  | Python regular expression pattern |
 | `replacement` | string  | No       | `*` × match length | Text to replace matches with      |
 | `flags`       | integer | No       | `0`                | Python regex flags (see below)    |
-| `surrogate`   | string  | No       | -                  | Preview, needs enabling: the entity type of this pattern's values (`email`, `phone`, `ip`, `secret`, `url`, `term`, …). Matches are sent to the model as stand-ins that the reply restores, instead of `replacement`. See [Pseudonymization](pseudonymization.md). |
+| `surrogate`   | string  | No       | -                  | Preview, on at app.collieai.io (other deployments need enabling): the entity type of this pattern's values (`email`, `phone`, `ip`, `secret`, `url`, `term`, …). Matches are sent to the model as stand-ins that the reply restores, instead of `replacement`. See [Pseudonymization](pseudonymization.md). |
 
 As soon as one pattern names a `surrogate` type, the rule is a stand-in rule: its patterns
 without a type are `term`, and none of them may carry a `replacement`. In the dashboard,
 **Replace With → Stand-in, restored in the reply** gives each system preset its type — for
 example Email Addresses `email`, the phone presets `phone`, IPv4 and IPv6 `ip`, URLs `url`,
 the secret presets `secret`.
+
+In a stand-in rule, a pattern can mark the part of its match that the stand-in replaces with a
+group named `value`, `(?P<value>…)`; the rest of the match stays in clear text. The presets
+Bearer Tokens / API Keys, AWS Secret Access Key, Authorization Basic Header and Generic Secret
+Assignments match a key name together with its secret and mark the secret, so `API_KEY=` stays and
+only the key after it is replaced. A `replacement` still masks the whole match. A rule saved
+before these presets marked their values keeps replacing the whole match until you save it again.
 
 ### Regex Flags
 

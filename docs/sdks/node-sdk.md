@@ -58,13 +58,73 @@ A policy block is a normal result (`result.blocked === true`), not an error.
 No webhook is required — the SDK polls for you. `filteredText` is the
 post-mask prompt: the raw values a mask rule removed must never reach your
 model, so `promptForModel` — not `userPrompt` — goes into your LLM call.
-When the wrapper's own gate masks a prompt, `protectStream` /
+When the wrapper's own gate masks a prompt or replaces values in it with
+[stand-ins](#stand-ins-preview), `protectStream` /
 `protectBuffered` throw `MaskedInputError` before your factory runs; the
 recipe is to gate manually as above, build the factory over
 `result.filteredText`, and pass `inputResult: result` (leave
 `checkInput` unset/true — combining `inputResult` with
 `checkInput: false` is a contradiction and throws `TypeError`; in 2.0
 it was silently ignored).
+
+## Stand-ins (preview)
+
+Under a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md#the-jobs-api), the input check replaces personal data and secrets with
+realistic stand-ins — in the prompt and in the earlier turns you send as `history` — and the
+model's reply comes back with your values restored. Keep your transcript as your user saw it,
+send it as `history`, and send your model only what the check returned.
+
+It needs a deployment that uses stand-ins on the jobs API — a preview the deployment turns on
+separately; app.collieai.io does not yet. Against one that does not, `moderate.input` with
+`history` throws `HistoryUnsupported` (the turns were not checked: do not send them to your
+model), and without `history` the result's `pseudonymized` is `null`, with the values masked by a
+label; `protectBuffered` then keeps its output-only check and restores nothing.
+
+The flow:
+
+```ts
+import type { HistoryTurn } from "@collieai/sdk";
+
+const history: HistoryTurn[] = [ // your transcript, as your user saw it
+  { role: "system", content: systemPrompt },
+  { role: "user", content: "My e-mail is anna.berg@example.com" },
+  { role: "assistant", content: "Thanks, I have noted anna.berg@example.com." },
+];
+const result = await collie.moderate.input({ prompt: userPrompt, history, conversationId });
+if (result.blocked) return result.blockMessage ?? "Input blocked by policy.";
+
+// Send your model what the check returned — never your own text.
+const messages = [
+  ...(result.filteredHistory ?? history),
+  { role: "user", content: result.filteredText ?? userPrompt },
+];
+const reply = await collie.streaming.protectBuffered({
+  input: userPrompt, // the original: the wrapper claims this check
+  inputResult: result,
+  rawStreamFactory: (signal) => modelDeltas(messages, signal), // your provider stream
+});
+const answer = reply.blocked ? reply.blockMessage : reply.filteredText; // your values restored
+```
+
+* `result.pseudonymized` counts the values replaced. When it is `null`, no rule enforces stand-ins:
+  `filteredHistory` is `null` too, and you send your own turns, as the example does.
+* Use one `conversationId` per conversation: a value keeps its stand-in on every turn, and a turn you
+  send again comes back exactly as the model saw it, so provider prompt caches keep working.
+* With `inputResult`, `protectBuffered` and `protectStream` claim the input check before they call your model — its
+  `input_gate_*` errors surface to you — and return the reply with your values where the model
+  wrote their stand-ins. Pass the original prompt as `input`.
+* A stand-in result is single-use: the first wrapper you give it claims the input check, and the
+  other wrapper cannot claim it again (`409 input_gate_claimed`). Choose before you claim: when the
+  policy may not stream (stand-in rules of Direction Input with no other output rule, for example),
+  pass `requireStreaming: true` to `protectStream` — it raises `BufferedFallbackRequired` before it claims, and `protectBuffered` then takes the same result — or
+  branch on [preflight](#choose-the-ux-up-front-preflight). After `ChunkStreamingUnsupported` from `protectStream`, run `moderate.input` again and give the new result
+  to `protectBuffered`.
+* `moderate.input` raises `HistoryUnsupported` when the server does not read `history`: your turns were not
+  checked, so do not send them to your model as if they had been. A result that reports
+  stand-ins without the turns you sent raises `CollieApiError` with code `invalid_response`.
+* Without `inputResult`, the wrappers refuse an input with stand-ins (`MaskedInputError`): their factory
+  holds your original text.
+* `moderate.output` restores nothing: it has no input check to restore from.
 
 ## Analyze context alongside the prompt
 
@@ -156,7 +216,8 @@ send(result.filteredText ?? assistantText); // masking applies here
 `filteredText` carries the **masked** output — send it, not the original, or
 masking rules silently do nothing. `moderate.output` takes no `context`:
 context is an input surface; for context-aware output filtering use
-`protectBuffered` / `protectStream`.
+`protectBuffered` / `protectStream`. It has no input check, so it restores no
+[stand-in](#stand-ins-preview): a stand-in rule masks the text like any mask rule.
 
 ## Stream safely (Express)
 
@@ -334,7 +395,9 @@ buffered path it is a **trusted-client reuse** — the server neither verifies
 nor consumes it, and no `input_gate_*` error can occur. Because nothing
 server-side checks freshness there, obtain the result in the same turn, from
 the same client and project, immediately before the call — never cache or
-reuse it.
+reuse it. The exception is a result with [stand-ins](#stand-ins-preview)
+(`pseudonymized` greater than 0): the buffered path then claims the input check
+like the streaming path, so the reply can be restored.
 
 ## Relay safe output to a browser (SSE)
 
@@ -415,7 +478,7 @@ errors.
 | `ChunkPolicyChanged` | policy changed mid-stream | start a new stream/session (it picks up the new policy) |
 | `ChunkSessionUnrecoverable` | the stream entered an unrepairable state | start a new stream/session |
 | `ChunkQuotaExceeded` | rate-limited with no usable `Retry-After` | back off and retry later |
-| `ChunkStreamingUnsupported` | the policy can't be served by the streaming engine | use `protectBuffered` instead |
+| `ChunkStreamingUnsupported` | the policy can't be served by the streaming engine | use `protectBuffered` instead (with a [stand-in](#stand-ins-preview) `inputResult`, run `moderate.input` again first) |
 | `ChunkResolutionUnavailable` | `503 chunk_resolution_unavailable` — the server couldn't **resolve** the policy (a dependency outage, not a policy shape) | nothing at first: the SDK retries it automatically; if the outage outlasts the retry budget it is the `cause` of `ChunkRetryExhausted` |
 | `BufferedFallbackRequired` | `requireStreaming: true` but the policy must buffer | switch to `protectBuffered` |
 | `ProjectNotFound` / `StreamingFeatureDisabled` / `PlanNotEntitled` / `UnknownRuleType` / `PolicyNotStreamable` (`PreflightError`) | preflight says the policy can't be served | fix project/policy configuration; other reason codes (e.g. `rule_unplannable`, `resolution_error:<cause>`) surface as the base `PreflightError` — treat the code as an open string |
@@ -423,7 +486,8 @@ errors.
 | `ConcurrentSessionUseError` | overlapping `push()` calls on one low-level session | serialize submits per session |
 | `ModerationError` | a `moderate.input` / `moderate.output` job failed/expired or timed out | retry the check |
 | `ModerationTimeout` (a `ModerationError`, from 2.3.0) | `timeoutS` ran out before the verdict; `jobId` names the job | retry the check, or raise `timeoutS` |
-| `MaskedInputError` | the wrapper's own input gate MASKED the prompt — streaming would send the unmasked original to your model | gate manually with `moderate.input`, build the factory over `result.filteredText` (`""` is a legitimate full wipe), pass `inputResult: result` |
+| `MaskedInputError` | the wrapper's own input gate MASKED the prompt or replaced values in it with stand-ins — streaming would send the original to your model | gate manually with `moderate.input`, build the factory over `result.filteredText` (`""` is a legitimate full wipe), pass `inputResult: result` |
+| `HistoryUnsupported` | `moderate.input` sent `history`, and the server does not read it (code `history_unsupported`) — the turns were not checked | do not send those turns to your model as checked; use a server with stand-ins on the jobs API |
 | `CollieConnectionError` | transport failure (timeout, connection refused) | retry; check connectivity to `baseUrl` |
 | `CollieApiError` | unexpected HTTP error or malformed response (`code === "invalid_response"`) | inspect `statusCode`/`code`; retry or report |
 | `FileAnalysisUnavailable` (a `CollieApiError`, from 2.3.0) | file analysis is off on this deployment (`422 file_analysis_unavailable`), or the server ignored the attachments (`code === "file_result_missing"`) | check without the files, or have file analysis enabled |
