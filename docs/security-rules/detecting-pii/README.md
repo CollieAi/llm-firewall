@@ -82,7 +82,7 @@ You can combine multiple rule types in a single policy. For example, use Regex P
 
 ## Stand-ins instead of masks (preview)
 
-A mask hides a value from the model for good. With [Pseudonymization](pseudonymization.md), the same three rule types can send the model a **stand-in** of the same kind instead — a valid IBAN that is not yours, an address under `.example`, a token such as `[TERM_K7Q2]` — and write your values back into the reply. Preview, needs enabling; supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes.
+A mask hides a value from the model for good. With [Pseudonymization](pseudonymization.md), the same three rule types can send the model a **stand-in** of the same kind instead — a valid IBAN that is not yours, an address under `.example`, a token such as `[TERM_K7Q2]` — and write your values back into the reply. Preview — on at app.collieai.io, other deployments need enabling; see the page for where stand-ins apply.
 
 ### Frequently asked questions
 

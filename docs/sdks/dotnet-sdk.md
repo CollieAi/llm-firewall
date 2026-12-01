@@ -86,13 +86,77 @@ A policy block is a normal result (`Blocked = true`), not an exception.
 No webhook is required — the SDK polls for you. `FilteredText` is the
 post-mask prompt: the raw values a mask rule removed must never reach your
 model, so `promptForModel` — not `userPrompt` — goes into your LLM call.
-When the wrapper's own gate masks a prompt, `ProtectStreamAsync` /
+When the wrapper's own gate masks a prompt or replaces values in it with
+[stand-ins](#stand-ins-preview), `ProtectStreamAsync` /
 `ProtectBufferedAsync` throw `MaskedInputException` before your factory
 runs; the recipe is to gate manually as above, build the factory over
 `result.FilteredText`, and pass `InputResult = result` (keep
 `CheckInput` at its default `true` — combining `InputResult` with
 `CheckInput = false` is a contradiction and throws
 `ArgumentException`; in 2.0 it was silently ignored).
+
+## Stand-ins (preview)
+
+Under a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md#the-jobs-api), the input check replaces personal data and secrets with
+realistic stand-ins — in the prompt and in the earlier turns you send as `History` — and the
+model's reply comes back with your values restored. Keep your transcript as your user saw it,
+send it as `History`, and send your model only what the check returned.
+
+It needs a deployment that uses stand-ins on the jobs API — a preview the deployment turns on
+separately; app.collieai.io does not yet. Against one that does not, `CheckInputAsync` with
+`History` throws `HistoryUnsupportedException` (the turns were not checked: do not send them to
+your model), and without `History` the result's `Pseudonymized` is `null`, with the values masked
+by a label; `ProtectBufferedAsync` then keeps its output-only check and restores nothing.
+
+The flow:
+
+```csharp
+var history = new List<HistoryTurn> // your transcript, as your user saw it
+{
+    new() { Role = "system", Content = systemPrompt },
+    new() { Role = "user", Content = "My e-mail is anna.berg@example.com" },
+    new() { Role = "assistant", Content = "Thanks, I have noted anna.berg@example.com." },
+};
+var result = await collie.Moderation.CheckInputAsync(new InputModerationRequest
+{
+    Prompt = userPrompt,
+    History = history,
+    ConversationId = conversationId,
+});
+if (result.Blocked) return result.BlockMessage ?? "Input blocked by policy.";
+
+// Send your model what the check returned — never your own text.
+var messages = (result.FilteredHistory ?? history)
+    .Append(new HistoryTurn { Role = "user", Content = result.FilteredText ?? userPrompt })
+    .ToList();
+var reply = await collie.Streaming.ProtectBufferedAsync(new ProtectBufferedRequest
+{
+    Input = userPrompt, // the original: the wrapper claims this check
+    InputResult = result,
+    RawStreamFactory = ct => ModelDeltas(messages, ct), // your provider stream
+});
+var answer = reply.Blocked ? reply.BlockMessage : reply.FilteredText; // your values restored
+```
+
+* `result.Pseudonymized` counts the values replaced. When it is `null`, no rule enforces stand-ins:
+  `FilteredHistory` is `null` too, and you send your own turns, as the example does.
+* Use one `ConversationId` per conversation: a value keeps its stand-in on every turn, and a turn you
+  send again comes back exactly as the model saw it, so provider prompt caches keep working.
+* With `InputResult`, `ProtectBufferedAsync` and `ProtectStreamAsync` claim the input check before they call your model — its
+  `input_gate_*` errors surface to you — and return the reply with your values where the model
+  wrote their stand-ins. Pass the original prompt as `Input`.
+* A stand-in result is single-use: the first wrapper you give it claims the input check, and the
+  other wrapper cannot claim it again (`409 input_gate_claimed`). Choose before you claim: when the
+  policy may not stream (stand-in rules of Direction Input with no other output rule, for example),
+  pass `RequireStreaming = true` to `ProtectStreamAsync` — it raises `BufferedFallbackRequiredException` before it claims, and `ProtectBufferedAsync` then takes the same result — or
+  branch on [preflight](#choose-the-ux-up-front-preflight). After `ChunkStreamingUnsupportedException` from `ProtectStreamAsync`, run `CheckInputAsync` again and give the new result
+  to `ProtectBufferedAsync`.
+* `CheckInputAsync` raises `HistoryUnsupportedException` when the server does not read `History`: your turns were not
+  checked, so do not send them to your model as if they had been. A result that reports
+  stand-ins without the turns you sent raises `CollieApiException` with code `invalid_response`.
+* Without `InputResult`, the wrappers refuse an input with stand-ins (`MaskedInputException`): their factory
+  holds your original text.
+* `CheckOutputAsync` restores nothing: it has no input check to restore from.
 
 ## Analyze context alongside the prompt
 
@@ -191,7 +255,9 @@ Send(result.FilteredText ?? assistantText); // masking applies here
 `FilteredText` carries the **masked** output — send it, not the original, or
 masking rules silently do nothing. `OutputModerationRequest` has no `Context`:
 context is an input surface; for context-aware output filtering use
-`ProtectBufferedAsync` / `ProtectStreamAsync`.
+`ProtectBufferedAsync` / `ProtectStreamAsync`. It has no input check, so it
+restores no [stand-in](#stand-ins-preview): a stand-in rule masks the text like
+any mask rule.
 
 Both moderation requests accept an optional `TimeoutS` — a wall-clock budget
 in seconds for polling the verdict (it starts after the job-create POST,
@@ -361,7 +427,10 @@ buffered path it is a **trusted-client reuse** — the server
 neither verifies nor consumes it, and no `input_gate_*` error can occur.
 Because nothing server-side checks freshness there, obtain the result in the
 same turn, from the same client and project, immediately before the call —
-never cache or reuse it.
+never cache or reuse it. The exception is a result with
+[stand-ins](#stand-ins-preview) (`Pseudonymized` greater than 0): the buffered
+path then claims the input check like the streaming path, so the reply can be
+restored.
 
 ## Relay safe output to a browser (SSE)
 
@@ -436,7 +505,7 @@ not exceptions.
 | `ChunkPolicyChangedException` | policy changed mid-stream | start a new stream/session (it picks up the new policy) |
 | `ChunkSessionUnrecoverableException` | the stream entered an unrepairable state | start a new stream/session |
 | `ChunkQuotaExceededException` | rate-limited with no usable `Retry-After` | back off and retry later |
-| `ChunkStreamingUnsupportedException` | the policy can't be served by the streaming engine | use `ProtectBufferedAsync` instead |
+| `ChunkStreamingUnsupportedException` | the policy can't be served by the streaming engine | use `ProtectBufferedAsync` instead (with a [stand-in](#stand-ins-preview) `InputResult`, run `CheckInputAsync` again first) |
 | `ChunkResolutionUnavailableException` | `503 chunk_resolution_unavailable` — the server couldn't **resolve** the policy (a dependency outage, not a policy shape) | nothing at first: the SDK retries it automatically; if the outage outlasts the retry budget it is the `InnerException` of `ChunkRetryExhaustedException` |
 | `BufferedFallbackRequiredException` | `RequireStreaming = true` but the policy must buffer | switch to `ProtectBufferedAsync` |
 | `ProjectNotFoundException` / `StreamingFeatureDisabledException` / `PlanNotEntitledException` / `UnknownRuleTypeException` / `PolicyNotStreamableException` (`PreflightException`) | preflight says the policy can't be served | fix project/policy configuration; other reason codes (e.g. `rule_unplannable`, `resolution_error:<cause>`) surface as the base `PreflightException` — treat the code as an open string |
@@ -444,7 +513,8 @@ not exceptions.
 | `ConcurrentSessionUseException` | overlapping `PushAsync` calls on one session | serialize submits per session |
 | `ModerationException` | a `CheckInputAsync` / `CheckOutputAsync` job failed/expired or timed out | retry the check |
 | `ModerationTimeoutException` (a `ModerationException`, from 2.3.0) | `TimeoutS` ran out before the verdict; `JobId` names the job | retry the check, or raise `TimeoutS` |
-| `MaskedInputException` | the wrapper's own input gate MASKED the prompt — streaming would send the unmasked original to your model | gate manually with `CheckInputAsync`, build the factory over `result.FilteredText` (`""` is a legitimate full wipe), pass `InputResult = result` |
+| `MaskedInputException` | the wrapper's own input gate MASKED the prompt or replaced values in it with stand-ins — streaming would send the original to your model | gate manually with `CheckInputAsync`, build the factory over `result.FilteredText` (`""` is a legitimate full wipe), pass `InputResult = result` |
+| `HistoryUnsupportedException` | `CheckInputAsync` sent `History`, and the server does not read it (code `history_unsupported`) — the turns were not checked | do not send those turns to your model as checked; use a server with stand-ins on the jobs API |
 | `CollieConnectionException` | transport failure (timeout, connection refused) | retry; check connectivity to `BaseUrl` |
 | `CollieApiException` | unexpected HTTP error or malformed response (`Code == "invalid_response"`) | inspect `StatusCode`/`Code`; retry or report |
 | `FileAnalysisUnavailableException` (a `CollieApiException`, from 2.3.0) | file analysis is off on this deployment (`422 file_analysis_unavailable`), or the server ignored the attachments (`Code == "file_result_missing"`) | check without the files, or have file analysis enabled |

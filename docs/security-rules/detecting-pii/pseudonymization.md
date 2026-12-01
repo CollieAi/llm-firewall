@@ -2,16 +2,19 @@
 description: >-
   How CollieAi pseudonymization replaces personal data and secrets with
   stand-in values before a request reaches the model provider, and puts your
-  values back into the reply. Preview, needs enabling.
+  values back into the reply. Preview, on at app.collieai.io except on the jobs
+  API.
 icon: user-secret
 ---
 
 # Pseudonymization (stand-ins)
 
 {% hint style="info" %}
-**Status: preview — needs enabling.** The deployment turns pseudonymization on. Until it
-does, saving a rule with a stand-in replacement answers `422 pseudonymization_disabled`. The
-behaviour on this page may still change while it is in preview.
+**Status: preview — on at app.collieai.io, except on the jobs API.** Other deployments need to
+turn pseudonymization on; until they do, saving a rule with a stand-in replacement answers
+`422 pseudonymization_disabled`. Stand-ins on the [jobs API](#the-jobs-api) are turned on
+separately; app.collieai.io does not use them there yet. The behaviour on this page may still
+change while it is in preview.
 {% endhint %}
 
 ## What is pseudonymization?
@@ -33,8 +36,8 @@ Stand-ins are a mode of the `mask` decision, not a new decision: the rule's deci
 * Your application can also name the values to protect in one request — a user's name, an address — in the `X-CollieAi-Pseudonymize` header (see [Declaring values for a request](#declaring-values-for-a-request)).
 * Values are replaced in every message the model reads — system, developer, user and assistant, the conversation history included, tool results and the arguments of earlier tool calls, and the `system` prompt of `/v1/messages` — before the request leaves for the provider.
 * The same value gets the same stand-in on every turn of a conversation, so the model can follow it and provider prompt caches keep working.
-* Restoring is exact: a stand-in the model changed beyond case or digit grouping is not restored, and inside a link a stand-in is restored only when the link is one your request carried, unchanged.
-* Supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes, and on the [LiteLLM guardrail](../../integrations/litellm.md#stand-ins) in block mode. Tool calls work on `/v1/chat/completions`, streaming or not: a tool receives your original values only if you name it in `X-CollieAi-Restore-Tools`, and never a stand-in (see [Tool calls](#tool-calls)). Requests with images, audio or files are refused while a stand-in rule enforces.
+* Restoring is exact: a stand-in the model changed beyond case, separators or a token's brackets is not restored, and inside a link a stand-in is restored only when the link is one your request carried, unchanged.
+* Supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes, and on the [LiteLLM guardrail](../../integrations/litellm.md#stand-ins) in block mode. On the [jobs API](#the-jobs-api), where the deployment uses stand-ins there (app.collieai.io: not yet), the input check returns the message and the earlier turns in stand-in form, and the reply you submit to the job, or stream to it in chunks, comes back restored. Tool calls work on `/v1/chat/completions`, streaming or not: a tool receives your original values only if you name it in `X-CollieAi-Restore-Tools`, and never a stand-in (see [Tool calls](#tool-calls)). Requests with images, audio or files are refused while a stand-in rule enforces.
 * Logs store the request and the reply with the stand-ins, as the model receives and writes them.
 {% endhint %}
 
@@ -217,14 +220,14 @@ of the same kind and shape. Elsewhere it is a neutral **token**, `[TYPE_XXXX]`.
 | Type | Default style | The stand-in | Changes the answer when |
 | --- | --- | --- | --- |
 | `iban` | realistic | Same country and length, valid check digits, your grouping kept | the question is which bank it is |
-| `card` | realistic | Same length and first digit, valid Luhn check digit, separators kept; all other digits change | the issuer or the "last four" digits matter |
+| `card` | realistic | Same length, first digit and last four digits, valid Luhn check, separators kept; the digits between change. The first digit and the last four are your card's real digits — within PCI DSS truncation, which allows showing at most the first six and the last four | the issuer matters |
 | `bic` | realistic | Country and length kept; institution and location generated | the question is which bank it is |
 | `national_id` | token | `[DE_TAX_ID_K7Q2]` and the like | something is derived from the id, such as a birth date |
 | `email` | realistic | A generated local part at a domain under the reserved `.example` top-level domain; addresses at one domain share one stand-in domain | the mail provider or company domain matters |
 | `phone` | realistic | Country code, digit count and formatting kept; UK and North American numbers use the ranges reserved for fiction | the area or operator matters |
 | `ip` | realistic | An address from the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`; `2001:db8::/32` for IPv6) | the subnet, private or public, or location matters |
 | `secret` with a known prefix (OpenAI-style, GitHub, GitLab, Slack, Stripe, Google, AWS access key) | realistic | Prefix, length and alphabet kept; never a working credential | the model is asked to check or decode the key |
-| `secret`, other (private keys, connection strings, assignments, JWTs) | token | `[SECRET_K7Q2]` over the whole match | the structure of the secret matters |
+| `secret`, other (private keys, connection strings, assignments, JWTs) | token | `[SECRET_K7Q2]` over the secret; in an assignment (`API_KEY=…`, `password: …`, `Authorization: Basic …`) over the value only, so the key name stays in clear text | the structure of the secret matters |
 | `url` | token | `[URL_K7Q2]` over the whole URL, path and query included | the host, path or page content matters |
 | `term` | token | `[TERM_K7Q2]` | the term's meaning matters |
 | `person` ([Names and addresses](names-and-addresses.md)) | token | `[PERSON_K7Q2]` | the spelling or origin of the name matters, or what the model knows about a public figure |
@@ -242,7 +245,8 @@ happen to match one that is issued. Choose `"surrogate_style": "token"` if that 
 
 Beyond the last column above, an answer refers to the stand-in, not to your value, when the
 model computes on the value (sums its digits, sorts or counts it), quotes part of it ("the
-account ending in …"), or uses what it knows about a real entity behind it.
+account ending in …" — except a card's last four, which are your card's), or uses what it knows
+about a real entity behind it.
 
 ## Coverage
 
@@ -290,6 +294,13 @@ works when the model changed:
 * the **case** of an e-mail address or a token (`[term_k7q2]`);
 * the **digit grouping** of an IBAN, card, BIC or phone number (compact, groups of four, your
   own grouping; for phones also the `+44…` form);
+* the **separators** of an IBAN, card or phone stand-in written another way — `+44 7700 900490`
+  written `+44 77 00 90 04 90`, plain spaces for no-break spaces, hyphens, dots, slashes or
+  parentheses — and a phone stand-in in its national form (`07700 900490` for `+44 7700 900490`):
+  your value comes back as you first wrote it. This needs nine or more digits and letters, at most
+  three separators in a row, and never reads part of a longer number;
+* the **brackets** of a token, dropped or written as an autolink (`URL_K7Q2`, `<[URL_K7Q2]>`): your
+  value comes back without them;
 * a **case ending** glued onto a name's or an address's token, as a model writing Polish, Russian
   or German may do (`[PERSON_K7Q2]-owi`, `[PERSON_K7Q2]s`): the value comes back as you wrote it,
   without the ending, so the grammar of that sentence may be off while the value is right.
@@ -299,6 +310,7 @@ Nothing else is guessed. These stay as they are in the reply:
 * a stand-in the model changed in another way: abbreviated, translated, given another ending,
   or quoted in part;
 * a key-shaped secret whose case the model changed;
+* a token without its brackets that is part of a longer name (`MY_URL_K7Q2`);
 * a stand-in **inside a link your request did not carry** — see [Links in the reply](#links-in-the-reply).
 
 Restoring works per choice (`n` greater than 1) — on `/v1/messages`, per text block — and while
@@ -326,7 +338,13 @@ your value placed beside it, or your own link with a port, path or parameter cha
   model adds could make that host forward your value elsewhere.
 * A link longer than 2,048 characters, or one that runs across spaces inside quotes, is not kept
   from your request, so its stand-ins stay.
-* An HTML link with text right after it (`<a href="…">text</a>`) keeps the stand-in.
+* A link that starts right after a quote, an angle bracket or a backtick ends at the matching
+  one: in compact JSON on one line (`{"url":"https://…","email":"…"}`), after an HTML attribute
+  (`<a href="…">text</a>`) or after inline code, what follows the link is restored as usual. Any
+  other link — a Markdown link destination among them — reaches to the next space. A client that
+  turns links in plain text into clickable links and reads a link on across quotes can show such
+  compact JSON as one long link, with the values restored after the closing quote inside it; show
+  JSON replies as code, or end links at quotes.
 * A `url` stand-in written as a whole link target (`[reset]([URL_K7Q2])`) is restored to your own
   URL. Another stand-in written right after it, in the same link, keeps its stand-in unless your
   request carried that whole link.
@@ -341,8 +359,9 @@ so far could still be one your request carried.
 
 Output rules still check the reply, before it is restored, so new personal data or secrets the
 model produces are caught. A match that is one of the request's own stand-ins is left for
-restoring; any other match of a stand-in rule — a value the model made up — is masked with a
-label that names its type. A reply never receives new stand-ins.
+restoring — also a phone, card or IBAN stand-in written with other separators, and a secret
+after its key name (`API_KEY=<stand-in>`); any other match of a stand-in rule — a value the model
+made up — is masked with a label that names its type. A reply never receives new stand-ins.
 
 ### The PII allowlist
 
@@ -386,12 +405,82 @@ included, `0` when none was found. At most 512 distinct values per
 request get a stand-in; any beyond that are masked with a label for good.
 
 Where stand-ins do not apply yet, a stand-in rule behaves like an ordinary mask rule or is only
-logged, and nothing is restored: the jobs API and the SDKs, the LiteLLM guardrail in Monitor,
-the MCP gateway, attached files, and job context. On the MCP gateway, a stand-in rule that targets
+logged, and nothing is restored: the jobs API on a deployment that does not use stand-ins there
+(see [The jobs API](#the-jobs-api)), the LiteLLM guardrail in
+Monitor, the MCP gateway, attached files, and job context. On the MCP gateway, a stand-in rule that targets
 `mcp` is only logged, like every MCP rule today: no stand-in reaches the tool or your agent, and
 neither the gateway's response nor its log entry holds the value the rule matched. A stand-in is
 never put into a tool's arguments there; stand-ins in the text of tool results may come once the
 gateway can rewrite results.
+
+## The jobs API
+
+{% hint style="info" %}
+**Preview — turned on separately.** The deployment turns stand-ins on for the jobs API on its own,
+after the proxy; app.collieai.io does not use them there yet. Where it does, the reply you submit
+to the job's `/response`, or stream to it in chunks (`/v1/jobs/{job_id}/chunks`), comes back
+restored.
+{% endhint %}
+
+Where the deployment does not use stand-ins on the jobs API, a stand-in rule acts on a job as an
+ordinary mask rule: the input check masks the values with a label, such as `[IBAN_REDACTED]` (in
+Monitor it only reports them), and nothing is restored. `history` is checked for its shape but not
+read, none of the refusals below applies but the one of `X-CollieAi-Pseudonymize`, and the input
+result carries no `pseudonymized` field — the sign that your turns were not checked. The rest of this section applies where the deployment uses
+stand-ins on the jobs API.
+
+On the [jobs API](../../api-reference/jobs.md#stand-ins-preview) you call the model yourself, so
+the input check returns what the model may see, and the output check restores what it wrote:
+
+* Send the earlier turns of the conversation in `history`, as your user saw them. The input check
+  returns them in stand-in form as `filtered_history`, the message as `filtered_content`, and the
+  number of values replaced as `pseudonymized`. Send your model `filtered_history` and
+  `filtered_content`, never your own text.
+* Use one `conversation_id` per conversation. A value then keeps its stand-in on every turn, and
+  a turn you send again comes back exactly as the model saw it — so provider prompt caches keep
+  working. Without a `conversation_id`, the first `user` turn identifies the conversation.
+* Text you send the model around the input check — your own transcript, a system prompt or
+  retrieved data with personal data in it — is not protected: put every text the model reads into
+  the message or `history`.
+* Submit the model's reply, as it wrote it, to the job that ran the input check
+  (`POST /v1/jobs/{job_id}/response`), or to a session that claimed that check with
+  `input_job_id`. The output rules check the reply with its stand-ins, then they are written back:
+  the job's output result and the output webhook's `filtered` hold the reply with your values, the
+  webhook's `original` the reply as you submitted it. A blocked reply is not restored.
+* A job restores only what its own input check replaced, in the message and in `history`: a
+  stand-in from an earlier turn you did not send in `history` stays a stand-in. A job with only
+  `message_output` restores nothing, and a session that runs its own input check instead of
+  claiming one restores only what that check found — claim the check instead.
+* Inside a link, a stand-in is restored only when the link is one your input carried (see
+  [Links in the reply](#links-in-the-reply)). With Direction All, any other value of the rule's
+  kind in the reply — one the model made up — is masked with a label.
+* Stream the model's reply in [chunks](../../async-jobs/customer-owned-streaming.md#stand-ins-on-a-customer-owned-stream)
+  to the job that ran the input check, or to a session that claimed it with `input_job_id`: the
+  emits carry your original values where the model wrote their stand-ins. Every chunk of such a
+  job waits for its own input check to finish. The policy needs an output rule the chunk route can
+  stream: with stand-in rules of Direction Input and no output rule, chunks are refused with
+  `400 chunk_streaming_unsupported`, and the reply goes to `/response` instead.
+* Tools are not covered on the jobs API: a model given tools can call them with stand-ins, and
+  only the text you submit is restored.
+* While a stand-in rule is enforcing, a create with `message_output` beside its input, with
+  `attachments` or with `context` is refused (`422 pseudonymization_unsupported_request`), and so
+  is one carrying `X-CollieAi-Pseudonymize`, whatever the policy — also where the deployment does
+  not use stand-ins on the jobs API.
+* When the values cannot be replaced, the job ends `failed` with no stand-in text: do not call the
+  model with that input. When a job's stand-ins cannot be read back at the output check, the job
+  ends `failed` rather than return them. A job whose input check replaced values restores its
+  reply also after the deployment turned stand-ins off.
+* The job keeps your original message, the stand-in text and the values that were replaced until
+  it is removed, and each webhook carries the text with stand-ins beside the text with your
+  values. Your original turns stay on the job only until the input check ends.
+* The SDKs follow these rules for you ([Python](../../sdks/python-sdk.md#stand-ins-preview),
+  [Node](../../sdks/node-sdk.md#stand-ins-preview), [.NET](../../sdks/dotnet-sdk.md#stand-ins-preview)):
+  the input check takes `history` and returns `filtered_history` and `pseudonymized`, and refuses
+  a result without `pseudonymized` when it sent `history` (`history_unsupported`: the server did
+  not read the turns, as on a deployment that does not use stand-ins on the jobs API). Given that input check's result, `protect_buffered` and `protect_stream`
+  claim it and return the reply restored. The streaming wrappers that run their own input check
+  refuse an input with stand-ins (`MaskedInputError`; `MaskedInputException` in .NET), as they
+  refuse a masked one: their model call holds your original text.
 
 ## Tool calls
 
@@ -490,8 +579,12 @@ Developer preview's drop-in answer show the restored reply, as the proxy returns
   selected.
 * The refusals above apply to a run too. A refused run sends nothing to the model and is not
   logged.
-* The Developer preview shows no jobs webhooks for such a run: the jobs API does not use
-  stand-ins yet.
+* Where the deployment uses stand-ins on the jobs API, the Developer preview's Async tab shows the
+  run as the jobs API answers it: the create without the reply, the input webhook with the
+  stand-in text and the count and, for a run with an output, the reply submitted to the job's
+  `/response` and the output webhook with the reply restored — or, when an output rule blocks the
+  reply, the blocked event, which is not restored. Elsewhere the tab shows a note in place of the
+  webhooks: there the rule masks the job's input with a label, and nothing is restored.
 * `X-CollieAi-Pseudonymize` cannot be tried in the Playground yet.
 * The run's log entry holds the prompt as the model received it.
 
@@ -509,6 +602,13 @@ Developer preview's drop-in answer show the restored reply, as the proxy returns
   entry whose logged request holds stand-ins — also when an output rule blocked the reply, the
   provider answered with an error, or the request failed before it was sent.
 * A refused request is logged without its body: its reason and metadata only.
+* On the jobs API, where the deployment uses stand-ins there, the input check's entry holds the
+  message and the `history` turns as the model receives them, with the count; its rule results place a stand-in in a turn by the turn's index.
+  An input check a rule blocked, or one that failed, is logged without the text, and the create's
+  own entries log no message text. The output check's entry, and the entry of the `/response`
+  call that submitted the reply, hold the reply as the model wrote it, with its stand-ins, and the
+  count; the restored reply is not logged. A chunk session's entries hold the reply as the model
+  wrote it, with its stand-ins, and the count.
 * Tool results and the arguments of earlier tool calls are logged with their stand-ins. The
   Logs page marks the stand-ins in a tool result; those in a tool call's arguments are in the
   count only. A reply refused for its tool call is logged as an error entry with its reason,

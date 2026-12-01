@@ -169,7 +169,7 @@ When a rule's action is **mask** instead of **block**, the request is not reject
 
 Masked responses use the standard completion format. The redacted placeholders (e.g. `[EMAIL_REDACTED]`, `[PHONE_REDACTED]`, `[CREDIT_CARD_REDACTED]`) replace the original sensitive content. Your application receives a successful response and does not need special error handling for masked content.
 
-With a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) (preview, needs enabling), the reply carries your own values instead: the model received stand-ins, and CollieAi restored the originals. The `X-Collie-Pseudonymized` header says how many values were replaced.
+With a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) (preview; on at app.collieai.io, other deployments need enabling), the reply carries your own values instead: the model received stand-ins, and CollieAi restored the originals. The `X-Collie-Pseudonymized` header says how many values were replaced.
 
 ## Python Error Handling
 

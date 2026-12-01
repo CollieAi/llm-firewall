@@ -64,7 +64,7 @@ Every log entry includes the following fields:
 * **Tokens used** - Input and output token counts.
 * **Triggered rules** - Which rules fired during processing.
 * **Blocked status** - Whether the request or response was blocked.
-* **Stand-ins** - For a proxy request whose values were replaced with [stand-ins](../security-rules/detecting-pii/pseudonymization.md) (preview), how many distinct values were replaced, shown when at least one was. Its request and response bodies are logged with the stand-ins, as the model receives them. A [LiteLLM guardrail](../integrations/litellm.md#stand-ins) pre-call entry shows the count too; it stores no text of the call.
+* **Stand-ins** - For a proxy request whose values were replaced with [stand-ins](../security-rules/detecting-pii/pseudonymization.md) (preview), how many distinct values were replaced, shown when at least one was. Its request and response bodies are logged with the stand-ins, as the model receives them. A [LiteLLM guardrail](../integrations/litellm.md#stand-ins) pre-call entry shows the count too; it stores no text of the call. So do the [jobs API](../security-rules/detecting-pii/pseudonymization.md#the-jobs-api)'s entries that log text with stand-ins: the input check, the reply's output check and its `/response` call, and the entries of a chunk session.
 
 ## Using the Logs page
 

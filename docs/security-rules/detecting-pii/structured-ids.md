@@ -95,7 +95,7 @@ Validation: Length (8 or 11) and character type validation
 | `national_id_types`      | list    | No       | all       | Which national ID types to detect                                                                                                                           |
 | `require_valid_checksum` | boolean | No       | `true`    | Only match IDs with valid checksums                                                                                                                         |
 | `replacement`            | string  | No       | -         | Custom replacement text                                                                                                                                     |
-| `mask_style`             | string  | No       | `partial` | How to mask: `full`, `partial`, `type_only`, or `surrogate` (stand-ins the reply restores — preview, needs enabling)                                      |
+| `mask_style`             | string  | No       | `partial` | How to mask: `full`, `partial`, `type_only`, or `surrogate` (stand-ins the reply restores — preview, on at app.collieai.io, other deployments need enabling)                                      |
 | `surrogate_style`        | string  | No       | -         | With `mask_style: "surrogate"`: `token` sends neutral tokens such as `[IBAN_K7Q2]` instead of realistic values                                           |
 
 ### Example Configuration
@@ -139,7 +139,8 @@ Type-labeled replacement:
 
 ### surrogate (stand-ins)
 
-**Preview, needs enabling.** The model receives a different, valid value of the same kind —
+**Preview — on at app.collieai.io, other deployments need enabling.** The model receives a
+different, valid value of the same kind —
 an IBAN of the same country and length with valid check digits, a card number with a valid
 Luhn digit, a BIC of the same country — and CollieAi writes your original back into the reply.
 National IDs get a token such as `[DE_TAX_ID_K7Q2]`. A stand-in rule takes no `replacement`.

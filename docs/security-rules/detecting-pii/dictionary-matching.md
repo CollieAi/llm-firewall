@@ -54,7 +54,7 @@ You must provide exactly one of `dictionary_id` or `dictionary_group_id`.
 | `case_sensitive`         | boolean         | No       | `false`     | Override dictionary setting                                                                                                                                                                                                     |
 | `match_mode`             | string          | No       | `substring` | `substring` (exact sequence) or `unordered` (words in any order)                                                                                                                                                                |
 | `window_size`            | integer (1-100) | No       | `10`        | Max word distance for unordered mode                                                                                                                                                                                            |
-| `surrogate`              | string          | No       | -           | Preview, needs enabling: replace each match with a stand-in of this entity type (`term`, `email`, `secret`, …) that the reply restores, instead of `replacement`. See [Pseudonymization](pseudonymization.md).                    |
+| `surrogate`              | string          | No       | -           | Preview, on at app.collieai.io (other deployments need enabling): replace each match with a stand-in of this entity type (`term`, `email`, `secret`, …) that the reply restores, instead of `replacement`. See [Pseudonymization](pseudonymization.md).                    |
 | `surrogate_style`        | string          | No       | -           | With `surrogate`: `token` forces neutral tokens such as `[TERM_K7Q2]`.                                                                                                                                                          |
 
 ### Example Configuration
@@ -507,7 +507,7 @@ If both are specified, `replacement` takes precedence.
 
 ### surrogate (stand-ins)
 
-**Preview, needs enabling.** With `"surrogate": "term"` (or another entity type) and the
+**Preview — on at app.collieai.io, other deployments need enabling.** With `"surrogate": "term"` (or another entity type) and the
 decision `mask`, each match is sent to the model as a stand-in token such as `[TERM_K7Q2]`,
 and your term is written back into the reply. A stand-in rule takes no `replacement`. Two
 terms that differ only in case get two stand-ins. See [Pseudonymization](pseudonymization.md).

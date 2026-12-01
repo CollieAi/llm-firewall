@@ -126,10 +126,16 @@ be a living person's, and declined names cannot always be restored exactly.
 * The model reads every message of the conversation on every turn. A request whose text is longer
   than the deployment's limit, or that arrives while the model is at its capacity, is refused
   with `503 pseudonymization_unavailable` while the rule enforces — never forwarded unread.
-* Where a stand-in cannot be restored — the jobs API and SDKs, the LiteLLM guardrail in Monitor,
-  the MCP gateway — the rule masks with labels like any mask rule, or only logs its match. On the
-  MCP gateway it can target read-only tools only: a rule that may not get an answer from the
-  model must not decide for tools that write.
+* With direction `inbound` or `all`, the input check of the
+  [jobs API](pseudonymization.md#the-jobs-api) returns the names and addresses it found in stand-in
+  form, the earlier turns sent in `history` included, and restores them in the reply submitted to
+  the job. The model reads the turns and the message in one check, so a conversation longer than
+  the deployment's limit ends the job `failed`. While such a rule enforces, a job with `context`,
+  attachments or a model reply beside its input is refused.
+* Where a stand-in cannot be restored — the LiteLLM guardrail in Monitor, the MCP gateway — the
+  rule masks with labels like any mask rule, or only logs its match. On the MCP gateway it can
+  target read-only tools only: a rule that may not get an answer from the model must not decide
+  for tools that write.
 * It does not read job `context`, and it reads an attached file only when the policy's
   file-analysis `rule_scope` names it.
 * A word that is also a name can be replaced (`Grace`, `Will`, `Frank`), which costs some answer

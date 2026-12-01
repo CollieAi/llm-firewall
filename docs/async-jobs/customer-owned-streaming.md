@@ -204,6 +204,40 @@ terminal commit, it is not re-produced by a replay, and if the process fails in
 that interval it is simply absent. Treat a missing observation on a terminal
 chunk row as "not recorded", never as "nothing was found".
 
+## Stand-ins on a customer-owned stream
+
+When the project's policy has an enforcing [stand-in rule](../security-rules/detecting-pii/pseudonymization.md#the-jobs-api)
+and the deployment uses stand-ins on the jobs API (a preview it turns on separately; app.collieai.io
+does not yet), the input check returns your values replaced with stand-ins, and you send the model
+that text.
+Stream the model's reply to the **same job** — or to a session that claimed the input check with
+`input_job_id` — and the emits come back with your original values where the model wrote their
+stand-ins:
+
+* The output rules let the stand-ins through; a value the model wrote itself is checked as usual.
+* Text that could still be the start of a stand-in is held back until the next chunk shows how it
+  goes on; the final chunk (`is_final: true`) lets out the rest, and so does a block, just before
+  its blocked emit. Forward `emits[].content` as it comes, and always send the final chunk.
+* Every chunk of such a job waits for the job's own input check to finish, since it restores from
+  what that check returned: start streaming only once you have sent the model the input check's
+  text. A session that claimed an input check never waits.
+* A retry of a sequence returns the same emits, restored the same way.
+* A stand-in inside a link is restored only when your input carried that link.
+* The chunk entries in the logs hold the reply as the model wrote it, with its stand-ins, and
+  how many values the input check replaced; the SSE stream and the chunk answers hold the restored
+  text until the session expires.
+
+The policy must be one this route can stream. A policy whose only rules check input — stand-in
+rules of Direction Input among them — has nothing to filter on output, and its chunks are refused
+with `400 chunk_streaming_unsupported`: send the completed reply to the
+[`/response` endpoint](../api-reference/jobs.md#post-v1jobsjob_idresponse) instead. A stand-in
+rule of Direction All also masks output, so beside another output rule it makes a multi-rule
+policy that can change text, which this route does not serve either.
+
+A job that only checks output (no input) has no stand-ins to restore. Where the deployment does
+not use stand-ins on the jobs API, a stand-in rule masks the job's input with a label like any mask
+rule, the chunks stream as for any job, and nothing is restored.
+
 ## Error handling
 
 The error envelope is the same OpenAI-compatible shape used elsewhere: `{"error": {"message", "type", "code"}}`. The full list lives in the [`POST /chunks` API reference](../api-reference/jobs.md#post-v1jobsjob_idchunks). The codes you'll handle most often:
@@ -214,13 +248,13 @@ The error envelope is the same OpenAI-compatible shape used elsewhere: `{"error"
 | `chunk_filter_timeout` (`504`) | Retry the SAME sequence with backoff. The chunk wasn't accepted; retries are safe via idempotency.                                                                                               |
 | `chunk_concurrent_submit`      | Another submit is in flight. Serialize submissions per job\_id.                                                                                                                                  |
 | `chunk_session_finished`       | The session is over (final or block). Stop submitting; this job is done.                                                                                                                         |
-| `chunk_streaming_unsupported`  | The project's policy can't stream (e.g. has an LLM-detection rule, or an enforced URL reputation rule on output). Use the [synchronous `/response` endpoint](../api-reference/jobs.md#post-v1jobsjob_idresponse) instead, or split the policy. |
+| `chunk_streaming_unsupported`  | The project's policy can't stream (e.g. has no output rule at all, an LLM-detection rule, or an enforced URL reputation rule on output). Use the [synchronous `/response` endpoint](../api-reference/jobs.md#post-v1jobsjob_idresponse) instead, or split the policy. |
 | `chunk_session_unrecoverable`  | The session entered a state no retry can repair — a stream gap from a prior commit failure, lost or foreign emit history, lost session state, or corrupt/unreadable session state (very rare). Create a new job.                                   |
 | `chunk_idempotency_conflict`   | You re-submitted a sequence with a different body. Use a new sequence number for new content.                                                                                                    |
 | `chunk_policy_changed`         | The project's policy changed mid-stream. Create a new job — it picks up the updated policy.                                                                                                      |
 | `chunk_persistence_unavailable` (`503`) | A storage step ended in an uncertain state. Retry the SAME sequence with backoff — always safe; the SDKs do this automatically. Depending on the branch (the error `message` says which), the retry re-processes/replays the chunk, records or lands on the session's terminal state (possibly a `409 chunk_session_unrecoverable`), or repairs the job's status record. |
 | `chunk_resolution_unavailable` (`503`) | The server couldn't **resolve** the policy (a dependency outage, not a policy problem). Retry the SAME sequence with backoff; the SDKs do this automatically.                             |
-| `chunk_inbound_pending` (`503`) | Only on the final chunk: it completes the job, so it waits a few seconds for the job's input check, which has still not passed. Seen when a job created with `message_input` and no `input_job_id` streams faster than its own input check. Retry the SAME sequence with backoff; the SDKs do this automatically. |
+| `chunk_inbound_pending` (`503`) | On the final chunk, which completes the job — and on every chunk when an enforcing stand-in rule checked the input on a deployment that uses stand-ins on the jobs API ([above](#stand-ins-on-a-customer-owned-stream)): the chunk waits a few seconds for the job's input check, which has still not passed. Seen when a job created with `message_input` and no `input_job_id` streams faster than its own input check. Retry the SAME sequence with backoff; the SDKs do this automatically. |
 
 ## SSE consumer semantics
 
