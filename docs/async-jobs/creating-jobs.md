@@ -43,7 +43,7 @@ Authorization: Bearer clai_xxx
 {% hint style="info" %}
 **Stand-ins (preview).** When your policy replaces personal data with
 [stand-ins](../security-rules/detecting-pii/pseudonymization.md) and the deployment uses them on the
-jobs API (it turns them on separately; app.collieai.io does not yet), send the earlier turns of the
+jobs API (app.collieai.io does; other deployments turn them on separately), send the earlier turns of the
 conversation in `history`, as you keep them. The input check returns the message and the turns in
 stand-in form (`filtered_content`, `filtered_history`): send your model those, never your own text.
 Submit the model's reply to this job's `/response`, as the model wrote it: the output result

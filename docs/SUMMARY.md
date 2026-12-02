@@ -100,6 +100,7 @@
 * [Messages (native Anthropic)](api-reference/messages.md)
 * [Jobs](api-reference/jobs.md)
 * [Files](api-reference/files.md)
+* [MCP gateway](api-reference/mcp-gateway.md)
 * [Projects](api-reference/projects.md)
 * [Policies](api-reference/policies.md)
 * [Rules](api-reference/rules.md)

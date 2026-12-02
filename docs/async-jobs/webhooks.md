@@ -211,7 +211,8 @@ After 5 failed retries, the job status moves to `failed`. You can check the job 
 Your webhook endpoint must:
 
 * **Return HTTP 2xx** to acknowledge receipt. Any other status code triggers a retry.
-* **Respond within 30 seconds.** Requests that take longer are treated as failures.
+* **Respond within 30 seconds.** The whole attempt counts — connecting, sending the request and receiving your full answer. An attempt that takes longer is treated as a timeout and retried.
+* **Only the status code counts.** CollieAi asks for an uncompressed answer and reads at most its first 64 KiB; the rest, or a compressed answer, is not read.
 * **Be idempotent.** Due to retries, you may receive the same webhook more than once. Use the `job_id` and event type to deduplicate.
 * **Verify the signature.** Always validate `X-CollieAI-Signature` before processing the payload.
 

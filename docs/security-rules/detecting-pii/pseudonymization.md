@@ -2,19 +2,17 @@
 description: >-
   How CollieAi pseudonymization replaces personal data and secrets with
   stand-in values before a request reaches the model provider, and puts your
-  values back into the reply. Preview, on at app.collieai.io except on the jobs
-  API.
+  values back into the reply. Preview, on at app.collieai.io.
 icon: user-secret
 ---
 
 # Pseudonymization (stand-ins)
 
 {% hint style="info" %}
-**Status: preview — on at app.collieai.io, except on the jobs API.** Other deployments need to
+**Status: preview — on at app.collieai.io, the jobs API included.** Other deployments need to
 turn pseudonymization on; until they do, saving a rule with a stand-in replacement answers
-`422 pseudonymization_disabled`. Stand-ins on the [jobs API](#the-jobs-api) are turned on
-separately; app.collieai.io does not use them there yet. The behaviour on this page may still
-change while it is in preview.
+`422 pseudonymization_disabled`. On the [jobs API](#the-jobs-api) they turn stand-ins on
+separately. The behaviour on this page may still change while it is in preview.
 {% endhint %}
 
 ## What is pseudonymization?
@@ -37,7 +35,7 @@ Stand-ins are a mode of the `mask` decision, not a new decision: the rule's deci
 * Values are replaced in every message the model reads — system, developer, user and assistant, the conversation history included, tool results and the arguments of earlier tool calls, and the `system` prompt of `/v1/messages` — before the request leaves for the provider.
 * The same value gets the same stand-in on every turn of a conversation, so the model can follow it and provider prompt caches keep working.
 * Restoring is exact: a stand-in the model changed beyond case, separators or a token's brackets is not restored, and inside a link a stand-in is restored only when the link is one your request carried, unchanged.
-* Supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes, and on the [LiteLLM guardrail](../../integrations/litellm.md#stand-ins) in block mode. On the [jobs API](#the-jobs-api), where the deployment uses stand-ins there (app.collieai.io: not yet), the input check returns the message and the earlier turns in stand-in form, and the reply you submit to the job, or stream to it in chunks, comes back restored. Tool calls work on `/v1/chat/completions`, streaming or not: a tool receives your original values only if you name it in `X-CollieAi-Restore-Tools`, and never a stand-in (see [Tool calls](#tool-calls)). Requests with images, audio or files are refused while a stand-in rule enforces.
+* Supported on the proxy's `/v1/chat/completions` and `/v1/messages` routes, and on the [LiteLLM guardrail](../../integrations/litellm.md#stand-ins) in block mode. On the [jobs API](#the-jobs-api), where the deployment uses stand-ins there (app.collieai.io does), the input check returns the message and the earlier turns in stand-in form, and the reply you submit to the job, or stream to it in chunks, comes back restored. Tool calls work on `/v1/chat/completions`, streaming or not: a tool receives your original values only if you name it in `X-CollieAi-Restore-Tools`, and never a stand-in (see [Tool calls](#tool-calls)). Requests with images, audio or files are refused while a stand-in rule enforces.
 * Logs store the request and the reply with the stand-ins, as the model receives and writes them.
 {% endhint %}
 
@@ -447,10 +445,9 @@ gateway can rewrite results.
 ## The jobs API
 
 {% hint style="info" %}
-**Preview — turned on separately.** The deployment turns stand-ins on for the jobs API on its own,
-after the proxy; app.collieai.io does not use them there yet. Where it does, the reply you submit
-to the job's `/response`, or stream to it in chunks (`/v1/jobs/{job_id}/chunks`), comes back
-restored.
+**Preview — on at app.collieai.io.** Other deployments turn stand-ins on for the jobs API on their
+own, after the proxy. Where they are on, the reply you submit to the job's `/response`, or stream
+to it in chunks (`/v1/jobs/{job_id}/chunks`), comes back restored.
 {% endhint %}
 
 Where the deployment does not use stand-ins on the jobs API, a stand-in rule acts on a job as an

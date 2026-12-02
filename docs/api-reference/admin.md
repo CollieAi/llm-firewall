@@ -248,7 +248,7 @@ curl -X POST https://app.collieai.io/api/v1/admin/dictionaries \
 | ------ | ------------------- |
 | `401`  | Not authenticated   |
 | `403`  | Admin role required |
-| `422`  | Validation error    |
+| `422`  | Validation error; content over the [dictionary limits](../projects-and-policies/dictionaries.md#limits) (`dictionary_too_large`, `dictionary_term_too_long`, `dictionary_terms_too_nested`) |
 
 ### PUT /api/v1/admin/dictionaries/{dictionary\_id}
 
@@ -306,7 +306,7 @@ curl -X PUT https://app.collieai.io/api/v1/admin/dictionaries/dict_sys003 \
 | `401`  | Not authenticated    |
 | `403`  | Admin role required  |
 | `404`  | Dictionary not found |
-| `422`  | Validation error     |
+| `422`  | Validation error; content over the [dictionary limits](../projects-and-policies/dictionaries.md#limits) (`dictionary_too_large`, `dictionary_term_too_long`, `dictionary_terms_too_nested`) |
 
 ### DELETE /api/v1/admin/dictionaries/{dictionary\_id}
 

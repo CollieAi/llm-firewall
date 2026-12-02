@@ -32,6 +32,33 @@ Storing every body for 90 days is the worst case for confidentiality — bodies 
 
 Keeping bodies short and metadata long lets you investigate something within hours of it happening (false-positive triage, support tickets) while keeping a clean audit trail of _what fired and when_ for as long as your compliance regime requires.
 
+## What a log entry keeps of a rule
+
+A log entry lists the rules that fired — name, type, policy, decision and mode — with what places and counts each
+match: where in the message it was (`start`, `end`, the stand-ins' `positions`), how many there were, and what kind
+of value it was (the ID type of a card or IBAN, the entity type of a stand-in, the kind of URL violation such as
+`denied_domain`), plus a check's verdict, confidence and failure flags. It does not keep the text a rule matched: not
+a regex match, a dictionary word, a card number, IBAN or national ID — nor its masked form — a URL, the rule's own
+pattern, or a model's explanation. So these details stay for `log_retention_days` without the value itself.
+
+Where the matched text is kept at all, it is only in the request or response body, for as long as the project keeps
+bodies — with `body_retention_hours = 0` it is not stored at all. On `/v1/chat/completions` and `/v1/messages` a body
+is logged as it was passed on: a value a rule masked appears there masked, and a blocked response is logged without
+its text; a blocked request, and text a Monitor rule matched, are logged as received. A job's log entries — the input
+and output checks, and each logged chunk of a stream — keep the text as you submitted it, next to the filtered
+result, so there the original stays until the body expires — except under an enforcing stand-in rule, whose input
+entry logs the stand-ins, or no text for a blocked input. By default (`CHUNK_AUDIT_MODE=summary`) a stream's
+accepted chunks are logged only for its first and final submission, so the text of an accepted middle chunk is not
+kept; every submission the service refused is logged, with its text; a deployment set to `per_chunk` logs every
+submission. On app.collieai.io no other place in the log holds the matched text,
+for any rule. The one exception is
+a dedicated deployment set up to keep the text the
+[Streaming Guard](../security-rules/blocking-threats/streaming-guard.md) flagged, for reviewing false positives:
+there that text is in the log entry, stays for `log_retention_days` whatever the body retention, and the Logs search
+finds it. The [rule tester](../api-reference/rules.md) and the Playground
+still show a rule's full match details at the time of the call, and a job's `triggered_rules` keep them until the
+job's content is cleared ([below](#job-records-async-jobs-api)).
+
 ## The invariant
 
 ```
@@ -51,7 +78,7 @@ Bodies cannot outlive the log row that holds them. The API returns `422 retentio
 
 ## How it interacts with the dashboard
 
-* **Body search** in the logs UI matches against `request_body` / `response_body`. Once a row's bodies have been nulled, it stops appearing in body searches — but its metadata, rule firings, event ID, job ID, and request ID remain searchable for the full `log_retention_days` window.
+* **Body search** in the logs UI matches against `request_body` / `response_body`. Once a row's bodies have been nulled, it stops appearing in body searches — but its metadata, rule firings, event ID, job ID, and request ID remain searchable for the full `log_retention_days` window. A value a rule matched is found only through the bodies, since rule firings do not hold it — with the one exception [above](#what-a-log-entry-keeps-of-a-rule).
 * **Body expiry hint**: every log detail shows when the body expires (`Body expires: in 36h` / `expired`). When a body has already been nulled, you'll see "expired" instead of the JSON.
 * **Project-scoped**: each project has its own retention. Changing one project's retention doesn't affect any other.
 
@@ -119,6 +146,11 @@ If you're upgrading an existing CollieAI deployment, the `04-retention-ttl.sql` 
 The migration includes a one-time `UPDATE` that pushes `body_retention_at` out by **30 days from now** for any pre-existing row that still has body content. This grace window lets operators decide which projects need longer body retention before the column TTL claims the data. After 30 days, bodies on legacy rows are nulled at the next merge.
 
 To extend the grace window (or shorten it) before applying the migration, edit step 2b in `clickhouse/init/04-retention-ttl.sql`. Once applied, you can re-run a similar `UPDATE` against the project rows you want to preserve.
+
+Log entries written before the 2026-12 release that stopped storing matched text still hold it in their rule
+firings until they reach `log_retention_days`. To remove it from them, run `scripts/redact_policy_decisions_c24.py`
+on the deployment after that release: by default it only counts the entries it would change; with `--confirm` it
+rewrites their rule firings to the shape new entries have and changes nothing else.
 
 ## Related
 

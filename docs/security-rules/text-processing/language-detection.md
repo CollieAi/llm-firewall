@@ -248,6 +248,8 @@ Short messages may produce unreliable language detection. The `min_length` param
 | `allow`             | Fail-open: message passes if detection fails (default) |
 | `block`             | Fail-closed: message blocked if detection fails        |
 
+Detection fails when the model cannot load or answer, times out, or the rule hits an error; in a streamed answer `block` stops the stream. A rule whose `decision` is `allow` blocks under `block` too: a check that did not run never allows. See [When a check cannot run](../../api-reference/rules.md#when-a-check-cannot-run).
+
 **Recommendations:**
 
 * Use `allow` (fail-open) for most use cases

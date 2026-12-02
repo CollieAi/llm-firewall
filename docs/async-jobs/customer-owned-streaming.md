@@ -207,9 +207,9 @@ chunk row as "not recorded", never as "nothing was found".
 ## Stand-ins on a customer-owned stream
 
 When the project's policy has an enforcing [stand-in rule](../security-rules/detecting-pii/pseudonymization.md#the-jobs-api)
-and the deployment uses stand-ins on the jobs API (a preview it turns on separately; app.collieai.io
-does not yet), the input check returns your values replaced with stand-ins, and you send the model
-that text.
+and the deployment uses stand-ins on the jobs API (a preview, on at app.collieai.io; other
+deployments turn it on separately), the input check returns your values replaced with stand-ins,
+and you send the model that text.
 Stream the model's reply to the **same job** — or to a session that claimed the input check with
 `input_job_id` — and the emits come back with your original values where the model wrote their
 stand-ins:

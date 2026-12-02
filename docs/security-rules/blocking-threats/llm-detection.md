@@ -75,7 +75,7 @@ A failure is not treated as proof that a message is safe, or that it is an attac
 | The fallback check too | `decision_on_error` |
 | The conversation's history cannot be read | Phase 2 judges the message without it |
 
-A block caused by `decision_on_error: block` is recorded as a failure, not as an `injection` verdict.
+A block caused by `decision_on_error: block` is recorded as a failure, not as an `injection` verdict. The setting also decides when the rule itself hits an error, and a rule whose `decision` is `allow` blocks under it — see [When a check cannot run](../../api-reference/rules.md#when-a-check-cannot-run).
 
 ### Placeholders
 
@@ -605,7 +605,7 @@ Messages are truncated to `max_input_chars` (or `max_input_tokens`) to prevent:
 Configure `decision_on_error`:
 
 * `allow` (default): Fail-open, messages pass through on error
-* `block`: Fail-closed, messages blocked on error
+* `block`: Fail-closed, messages blocked on error — a time-out, a model error or an error of the rule itself, on every route ([When a check cannot run](../../api-reference/rules.md#when-a-check-cannot-run))
 
 Choose based on your security requirements. When phase 2 fails, the fallback check decides before `decision_on_error` is needed.
 

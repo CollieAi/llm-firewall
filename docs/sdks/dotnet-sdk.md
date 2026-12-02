@@ -102,8 +102,8 @@ realistic stand-ins — in the prompt and in the earlier turns you send as `Hist
 model's reply comes back with your values restored. Keep your transcript as your user saw it,
 send it as `History`, and send your model only what the check returned.
 
-It needs a deployment that uses stand-ins on the jobs API — a preview the deployment turns on
-separately; app.collieai.io does not yet. Against one that does not, `CheckInputAsync` with
+It needs a deployment that uses stand-ins on the jobs API — a preview, on at app.collieai.io;
+other deployments turn it on separately. Against one that does not, `CheckInputAsync` with
 `History` throws `HistoryUnsupportedException` (the turns were not checked: do not send them to
 your model), and without `History` the result's `Pseudonymized` is `null`, with the values masked
 by a label; `ProtectBufferedAsync` then keeps its output-only check and restores nothing.
@@ -483,6 +483,10 @@ that the browser redeems from its own IP, so it is *not* re-checked against the
 IP allowlist. Keep the API key server-side; give the browser only the token, and
 re-mint before it expires. Operators can disable browser tokens entirely with
 `STREAM_TOKEN_ENABLED=false` (then use the backend relay above).
+Turning the project off ([disabling a
+project](../getting-started/api-keys.md#disabling-a-project)) stops new mints;
+a token minted before stays valid until it expires, and a stream already open
+runs until its job ends or it goes idle.
 {% endhint %}
 
 {% hint style="warning" %}

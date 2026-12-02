@@ -256,7 +256,7 @@ curl -X POST https://app.collieai.io/api/v1/dictionaries \
 | Status | Description       |
 | ------ | ----------------- |
 | `401`  | Not authenticated |
-| `422`  | Validation error  |
+| `422`  | Validation error; `dictionary_too_large`, `dictionary_term_too_long` or `dictionary_terms_too_nested` when the content is over the [dictionary limits](../projects-and-policies/dictionaries.md#limits) (nothing is saved) |
 
 ### POST /api/v1/dictionaries/upload
 
@@ -307,7 +307,8 @@ curl -X POST https://app.collieai.io/api/v1/dictionaries/upload \
 | ------ | ------------------- |
 | `400`  | Invalid file format |
 | `401`  | Not authenticated   |
-| `422`  | Validation error    |
+| `413`  | The file is larger than 5 MB |
+| `422`  | Validation error; `dictionary_too_large`, `dictionary_term_too_long` or `dictionary_terms_too_nested` when the terms are over the [dictionary limits](../projects-and-policies/dictionaries.md#limits) (nothing is saved) |
 
 ### POST /api/v1/dictionaries/extract
 
@@ -411,7 +412,7 @@ curl -X PUT https://app.collieai.io/api/v1/dictionaries/dict_abc123 \
 | `401`  | Not authenticated                 |
 | `403`  | Cannot modify a system dictionary |
 | `404`  | Dictionary not found              |
-| `422`  | Validation error                  |
+| `422`  | Validation error; `dictionary_too_large`, `dictionary_term_too_long` or `dictionary_terms_too_nested` when new `content` is over the [dictionary limits](../projects-and-policies/dictionaries.md#limits) (nothing is changed; an update without `content` is not checked) |
 
 ### DELETE /api/v1/dictionaries/{dictionary\_id}
 

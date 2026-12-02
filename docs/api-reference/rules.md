@@ -27,6 +27,10 @@ The project-independent endpoints under `/api/v1/policies/{policy_id}/rules` are
 | `enforcement_mode` | string  | No       | `inherit` (default — follow the policy's mode), `enforce`, or `monitor` (evaluate but never block)                                                                |
 | `targeting`        | object  | No       | Where the rule applies. Omitted or `null`: chat and API messages only. See [Targeting](rules.md#targeting)                                                        |
 
+A rule as the API returns it also carries the read-only `config_error`: `null`, or why its saved `config` cannot run
+as saved — a regex rule saved before the [regex limits](../security-rules/detecting-pii/regex-patterns.md#supported-syntax-and-limits)
+whose patterns they refuse. Such a rule fails closed until its patterns are fixed and saved.
+
 ### Rule Types
 
 | `rule_type`          | Description                                             |
@@ -46,9 +50,20 @@ The project-independent endpoints under `/api/v1/policies/{policy_id}/rules` are
 | `file_policy`        | What the structural signals of an attached file decide (preview, one per policy) — see [File policy](../security-rules/blocking-threats/file-policy.md) |
 | `pii_entity`         | People's names and postal addresses, found by a local entity model (preview) — see [Names and addresses](../security-rules/detecting-pii/names-and-addresses.md) |
 
+### When a check cannot run
+
+`lightweight_model`, `llm_detection` and `language_detection` take `decision_on_error` in their `config`: what the rule does when its check cannot finish — the model or its runner fails or is unreachable, the check times out, or the rule itself hits an error. It applies the same on every route: chat completions and messages (streamed or not), jobs and their chunk sessions, the LiteLLM guardrail, MCP and the Playground.
+
+| `decision_on_error` | What happens |
+| ------------------- | ------------ |
+| `allow` (default)   | The message continues as if this rule had not matched: it is not checked by this rule. The rules after it still run. |
+| `block`             | The rule acts as if it had matched. A `block` rule blocks: an input is refused before the model provider is called, a streamed answer is stopped. A `mask` rule replaces the text with its `mask_placeholder`. An `allow` rule blocks too — a check that did not run never allows a message past the rules after it. In Monitor this is recorded as what would have happened. |
+
+A result of `decision_on_error: block` is recorded as a failure, not as a detection: in [Logs](../monitoring/logs.md) its reason reads "Check did not finish — rule applied", and the Playground marks it "check did not finish". Other rule types have no such setting. A regex rule whose patterns cannot all run fails closed by its own decision ([Supported syntax and limits](../security-rules/detecting-pii/regex-patterns.md#supported-syntax-and-limits)), the URL reputation rule has its own setting (`on_unavailable`), and the others let the message continue when their check cannot run, the Streaming Guard (`qwen3guard_stream`) included.
+
 ### Targeting
 
-A rule without `targeting` checks chat and API messages — every rule created before targeting existed works this way. Rules never apply to tool calls through the MCP gateway unless their `targeting` says so.
+A rule without `targeting` checks chat and API messages — every rule created before targeting existed works this way. Rules never apply to tool calls through the [MCP gateway](mcp-gateway.md) unless their `targeting` says so.
 
 | Field        | Type             | Description                                                                                                           |
 | ------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -66,6 +81,10 @@ All selectors must match; a selector you leave out matches anything. A message-o
 * `file_policy` takes no `targeting`: it runs on files attached to jobs only.
 * A rule with the `catalog` stage must have `direction` `inbound` or `all`.
 * A detector that fails open — `decision_on_error: "allow"`, set or by default, and always `qwen3guard_stream` — may not target tools that can change data, delete or reach outside systems. Set `decision_on_error: "block"` where the rule type has it, or confine the rule with `registry` `mutating`, `destructive` and `open_world` all `false`.
+
+{% hint style="info" %}
+The MCP gateway evaluates a policy only within the limits the [LiteLLM guardrail](../integrations/litellm.md) applies to what a policy may hold: 256 enabled rules, 128 KiB of rule data (configs, targeting, names, descriptions and block messages, with the policy's own settings), 256 dictionaries referenced by its rules (every member of a group counts) and 8 MiB of their content. A larger policy is not evaluated for tool calls or tool lists: the response has no findings and carries `coverage.policy_pin_degraded: true`, the same flag as when the policy cannot be loaded. Chat and API messages are not affected.
+{% endhint %}
 
 {% hint style="info" %}
 The MCP gateway currently evaluates every MCP rule in Monitor: it reports what a rule would block and does not block the call (`coverage.forced_monitor: true` in its response). A mask rule with [stand-ins](../security-rules/detecting-pii/pseudonymization.md#supported-requests) that targets `mcp` is only logged there as well: no stand-in goes back to your adapter, nothing is restored, and neither the response nor the log entry holds the value it matched.
@@ -134,7 +153,8 @@ curl https://app.collieai.io/api/v1/policies/pol_abc123/rules \
       "triggered_count": 14,
       "last_triggered_at": "2025-01-14T16:20:00Z",
       "created_at": "2025-01-10T08:00:00Z",
-      "updated_at": "2025-01-10T08:00:00Z"
+      "updated_at": "2025-01-10T08:00:00Z",
+      "config_error": null
     },
     {
       "id": "rule_002",
@@ -165,7 +185,8 @@ curl https://app.collieai.io/api/v1/policies/pol_abc123/rules \
       "triggered_count": 0,
       "last_triggered_at": null,
       "created_at": "2025-01-10T08:30:00Z",
-      "updated_at": "2025-01-12T14:00:00Z"
+      "updated_at": "2025-01-12T14:00:00Z",
+      "config_error": null
     }
   ],
   "total": 2
@@ -233,7 +254,8 @@ curl https://app.collieai.io/api/v1/policies/pol_abc123/rules/rule_001 \
   "triggered_count": 14,
   "last_triggered_at": "2025-01-14T16:20:00Z",
   "created_at": "2025-01-10T08:00:00Z",
-  "updated_at": "2025-01-10T08:00:00Z"
+  "updated_at": "2025-01-10T08:00:00Z",
+  "config_error": null
 }
 ```
 
@@ -319,7 +341,8 @@ The response is the rule as stored: `config` is normalized, with every field the
   "triggered_count": 0,
   "last_triggered_at": null,
   "created_at": "2025-01-15T10:00:00Z",
-  "updated_at": "2025-01-15T10:00:00Z"
+  "updated_at": "2025-01-15T10:00:00Z",
+  "config_error": null
 }
 ```
 
@@ -330,7 +353,7 @@ The response is the rule as stored: `config` is normalized, with every field the
 | `401`  | Not authenticated                                          |
 | `403`  | The policy is a system policy and cannot be changed        |
 | `404`  | Policy not found                                           |
-| `422`  | Validation error (invalid `rule_type`, bad `config`, etc.) |
+| `422`  | Validation error (invalid `rule_type`, bad `config`, etc.); for a Dictionary Match rule, a `dictionary_id` or `dictionary_group_id` that is not your account's or a system one (`dictionary_not_found`, `dictionary_group_not_found`) |
 
 ## PATCH /api/v1/policies/{policy\_id}/rules/{rule\_id}
 
@@ -395,7 +418,8 @@ curl -X PATCH https://app.collieai.io/api/v1/policies/pol_abc123/rules/rule_003 
   "triggered_count": 0,
   "last_triggered_at": null,
   "created_at": "2025-01-15T10:00:00Z",
-  "updated_at": "2025-01-15T11:00:00Z"
+  "updated_at": "2025-01-15T11:00:00Z",
+  "config_error": null
 }
 ```
 
@@ -406,7 +430,7 @@ curl -X PATCH https://app.collieai.io/api/v1/policies/pol_abc123/rules/rule_003 
 | `401`  | Not authenticated        |
 | `403`  | System policy — cannot be changed |
 | `404`  | Policy or rule not found |
-| `422`  | Validation error         |
+| `422`  | Validation error; for a Dictionary Match rule whose `config` changes or that is switched on, a dictionary or group that is not your account's or a system one (`dictionary_not_found`, `dictionary_group_not_found`) |
 
 ## DELETE /api/v1/policies/{policy\_id}/rules/{rule\_id}
 
@@ -461,7 +485,7 @@ Test a rule against sample content without affecting live traffic.
 
 | Field       | Type   | Required | Description                                                        |
 | ----------- | ------ | -------- | ------------------------------------------------------------------ |
-| `message`   | string | Yes      | The text content to test against the rule                          |
+| `message`   | string | Yes      | The text content to test against the rule, up to 100,000 characters (longer answers `422`) |
 | `direction` | string | Yes      | Test direction: `inbound` (Input side) or `outbound` (Output side) |
 
 ### Example Request

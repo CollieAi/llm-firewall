@@ -393,6 +393,8 @@ For API-based rule creation:
 | `allow` | Fail-open: message passes if model fails    | Availability priority |
 | `block` | Fail-closed: message blocked if model fails | Security priority     |
 
+The model fails when it or its runner errors or is unreachable, times out, or the rule hits an error. Under `block` a `mask` rule replaces the text with its `mask_placeholder`, and an `allow` rule blocks — see [When a check cannot run](../../api-reference/rules.md#when-a-check-cannot-run).
+
 ***
 
 ## Language-Based Model Routing

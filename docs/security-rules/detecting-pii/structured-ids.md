@@ -259,6 +259,9 @@ When a structured ID rule matches, the metadata includes:
 }
 ```
 
+The log entry keeps `id_count`, `id_types_found` and, for each ID, its `id_type`, `checksum_valid` and `position` —
+not the number, its normalized or masked form, or `extra_info` (see [Data retention](../../projects-and-policies/data-retention.md#what-a-log-entry-keeps-of-a-rule)).
+
 ## False Positive Reduction
 
 The `require_valid_checksum` option (default: `true`) significantly reduces false positives:

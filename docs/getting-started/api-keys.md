@@ -63,7 +63,7 @@ curl https://app.collieai.io/v1/chat/completions \
 Every API key belongs to exactly one project. When a request arrives, CollieAi:
 
 1. Looks up the key and verifies it is active and not expired.
-2. Resolves the project the key belongs to.
+2. Resolves the project the key belongs to, and refuses the request if the project is [disabled](#disabling-a-project).
 3. Loads the project's active policy and rules.
 4. Uses the project's provider token to forward requests to the LLM.
 
@@ -86,6 +86,43 @@ When a key is no longer needed or may have been compromised:
 3. Find the key and click **Deactivate**.
 
 Deactivated keys are rejected immediately on the next request - no delay. Make sure your application has switched to a new key before deactivating the old one.
+
+## Disabling a project
+
+When you don't know which key leaked, or want to stop a project's traffic
+without deleting anything, turn off **Project active** in the project's
+**Configuration** (in the API, `is_active: false` on the
+[project](../api-reference/projects.md)). From the next request, every key of
+the project is refused, with HTTP status `403`:
+
+```json
+{"error": {"message": "Project is inactive", "type": "forbidden_error", "code": "project_inactive"}}
+```
+
+The refusal is the same on every route a key reaches: chat completions and
+messages, streaming included, the Jobs API (creating a job, reading its
+status or result, submitting a response or a chunk), files, the model list,
+the MCP gateway and the LiteLLM guardrail. Nothing of the request is
+processed.
+
+Work accepted before you turned the project off is not withdrawn: a job
+already created is still filtered, and its webhook is still delivered. Its
+status and result can be read again once the project is back on. A job that
+streams its answer in chunks takes no further chunk while the project is off.
+
+Two kinds of read access granted before the switch run out on their own
+rather than at once:
+
+* A browser **stream token** minted before the switch still opens its job's
+  stream, the job's chunks so far included, until it expires (`expires_in`
+  seconds after minting, 60 by default). No new token can be minted while the
+  project is off.
+* A job stream **already open** keeps relaying the job's chunks until the job
+  ends or the stream goes idle. It carries nothing new while the project is
+  off, since no chunk is accepted.
+
+Turn **Project active** back on and the same keys work again from the next
+request. The project's keys, policy and logs are kept while it is off.
 
 ## See Also
 

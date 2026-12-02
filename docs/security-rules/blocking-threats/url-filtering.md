@@ -53,6 +53,14 @@ All URLs are automatically normalized before filtering. This process:
 
 Normalization helps detect URL obfuscation attempts and ensures consistent filtering.
 
+### Host length limits
+
+A URL whose host is longer than 253 characters, or has a label longer than 63 characters, has no
+valid address. It is not normalized: it counts as a violation under any URL filter rule, whatever
+the rule's lists say, with the reason `normalization_error: host_too_long`. A host's length is
+counted as written, before IDN conversion. The rest of a URL has no length limit: a long link or an
+inline `data:` image is checked against your lists like any other URL.
+
 ## Rule Configuration
 
 ### Properties
@@ -305,6 +313,9 @@ When a URL filter rule matches, the metadata includes:
   "violations": ["denied_domain: evil.com"]
 }
 ```
+
+The log entry keeps `url_count` and the kind of each violation (`"violations": ["denied_domain"]`) — not the URLs,
+their hosts or hashes (see [Data retention](../../projects-and-policies/data-retention.md#what-a-log-entry-keeps-of-a-rule)).
 
 ## Best Practices
 

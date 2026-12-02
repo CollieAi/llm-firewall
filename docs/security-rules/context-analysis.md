@@ -147,6 +147,19 @@ The input result gains a typed `context` sub-result and a `blocked_by` field:
   can also have `file`, once file findings block (a later step).
 * **triggering JSON Pointer** + **rule** — *where* and *which detector* fired.
   The pointer is a **path** (e.g. `/transaction/memo`), never the value at it.
+* **`findings`** — in the jobs API's `context_result` (and its webhook), one entry per
+  leaf and rule that matched: `pointer`, `rule_id`, `rule_type`, `decision`, `kind`
+  (`threat` blocks or would block, `audit` is recorded only, `allow` is a match of an
+  allow rule), `mask_escalated_to_block`, `monitoring`, and `match_basis` — `detection`,
+  or `decision_on_error` when the rule's check could not finish and the finding is its
+  fail-closed result, not something it found: the rule's own
+  [`decision_on_error: block`](../api-reference/rules.md#when-a-check-cannot-run)
+  (`lightweight_model`, `llm_detection`, `language_detection`), or a regex rule whose
+  patterns could not all run — regex has no such setting and fails closed by its own
+  decision ([Supported syntax and limits](detecting-pii/regex-patterns.md#supported-syntax-and-limits)).
+  `decision` is the decision that applied: `block` for an `allow` rule whose
+  `decision_on_error: block` decided, and a regex rule's own decision for a regex rule.
+  Results written before `match_basis` existed have no such key.
 * **degraded markers** — see below.
 
 {% hint style="warning" %}
