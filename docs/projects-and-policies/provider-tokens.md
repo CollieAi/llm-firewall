@@ -61,15 +61,19 @@ Marking a new token as default automatically un-defaults the previous one for th
 
 ## Encryption at rest
 
-When the `PROVIDER_TOKEN_ENCRYPTION_KEY` environment variable is set, CollieAi encrypts all stored provider tokens using **Fernet** (AES-128-CBC + HMAC-SHA256). This ensures that tokens are encrypted at rest in the database and can only be decrypted by the running application with the correct key.
+CollieAi encrypts stored provider tokens with the `PROVIDER_TOKEN_ENCRYPTION_KEY` environment variable, a **Fernet** key (AES-128-CBC + HMAC-SHA256): tokens are encrypted at rest in the database and can only be decrypted by the running application with the same key.
 
-| Configuration                              | Behavior                                                             |
-| ------------------------------------------ | -------------------------------------------------------------------- |
-| `PROVIDER_TOKEN_ENCRYPTION_KEY` is set     | Tokens are encrypted before storage and decrypted on use.            |
-| `PROVIDER_TOKEN_ENCRYPTION_KEY` is not set | Tokens are stored in plaintext. Suitable for local development only. |
+| Configuration                                                    | Behavior                                                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PROVIDER_TOKEN_ENCRYPTION_KEY` is set                           | Tokens are encrypted before storage and decrypted on use.                                                  |
+| `PROVIDER_TOKEN_ENCRYPTION_KEY` is not set, `ENVIRONMENT=production` | The application refuses to start, and the deployment stops before changing anything.                       |
+| `PROVIDER_TOKEN_ENCRYPTION_KEY` is not set, any other environment | Tokens are stored in plaintext. Suitable for local development only.                                       |
+| `PROVIDER_TOKEN_ENCRYPTION_KEY` is not a Fernet key              | The application refuses to start, in every environment.                                                    |
+
+Upgrading encrypts every token still stored in plaintext with the configured key, and stops — changing nothing — when such tokens exist and no key is set. At each start the application logs how many credentials are still stored in plaintext (counts only, never a value).
 
 {% hint style="info" %}
-**Recommendation:** Always set `PROVIDER_TOKEN_ENCRYPTION_KEY` in production environments. See [Self-Hosting](../self-hosting/overview.md) for configuration details.
+**Keep the key with the database.** Tokens encrypted with a key decrypt only with that key: a restored backup needs the key it was written with. See [Self-Hosting](../self-hosting/overview.md) for configuration details.
 {% endhint %}
 
 ## Supported providers
@@ -147,7 +151,7 @@ curl -X DELETE https://app.collieai.io/api/v1/tokens/{token_id} \
 
 | Practice                               | Why                                                                                                                                                                         |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Enable encryption in production**    | Set `PROVIDER_TOKEN_ENCRYPTION_KEY` to protect tokens at rest. Plaintext storage is acceptable only for local development.                                                  |
+| **Set the encryption key**             | Set `PROVIDER_TOKEN_ENCRYPTION_KEY` to protect tokens at rest; production refuses to start without it. Plaintext storage is acceptable only for local development.          |
 | **Rotate tokens regularly**            | Update your provider keys periodically. Use the PATCH endpoint to swap in a new key without downtime.                                                                       |
 | **Use descriptive names**              | Name tokens by purpose and environment (e.g., `openai-production`, `azure-staging`) so you can identify them at a glance.                                                   |
 | **Use separate keys for dev and prod** | Create distinct provider tokens for development and production environments. This isolates billing and makes it easier to rotate keys without affecting production traffic. |

@@ -17,6 +17,19 @@ Click **Sign in with Google** on the login page and authorize with your Google a
 * **Auto-registration:** The first time you sign in, CollieAi creates your account automatically using your Google profile (name, email, and picture). No separate registration step is required.
 * **Returning users:** Subsequent logins refresh your session.
 
+### Who can sign up on a dedicated deployment
+
+A dedicated deployment can limit who creates an account (needs enabling; app.collieai.io is open to everyone). With
+`SIGNUP_RESTRICTED=true`, a first sign-in with Google creates an account only for:
+
+* an address an account owner has added as a member ([Team members](team-members.md)), or
+* an address, or an address at a domain, that the deployment's operator lists in `SIGNUP_ALLOWED_EMAILS`
+  (comma-separated, for example `example.com,jane@partner.example`; a domain matches exactly, not its subdomains).
+
+With the list empty, sign-up is by invitation only. Anyone else returns to the sign-in page with the message "This
+address can't create an account here" and no account is created. Existing accounts sign in as before, and an
+invitation link still creates the colleague's account.
+
 ## Email and Password
 
 A new CollieAi account is created with Google. A password is added in one of two ways:

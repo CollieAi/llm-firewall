@@ -79,6 +79,7 @@ The tabs above the list are your workspace. Each tab keeps its own place: its fi
 * The tab menu — the tab's **⋯**, or a right-click on the tab — has **Rename** (or double-click the tab), **Duplicate**, **Close**, **Close other tabs**, and **Reopen closed tab** with the last five tabs you closed.
 * The browser's Back button returns to the tab you were on before.
 * The page address is always the shown tab's. It carries the tab's filters and page, so you can bookmark or share the list; to share one entry, use **Copy link** in its details panel. Tabs are links, so Cmd/Ctrl-click or a middle click opens one in a new browser tab.
+* Three filters are never in the address, because they can name your users' data: the search text, a conversation ID and a LiteLLM call ID. The tab keeps them, and so do the browser's Back, Forward and reload, but a bookmark or a shared address opens the list without them. A tab or drill-down that needs one of them — a search tab, **Open conversation**, **All rows of this call** — opens in the page on any click, not in a new browser tab. A link that names one, such as `…/app/logs?litellm_call_id=<id>`, still opens it; the address then drops it.
 
 Tabs stay in the browser tab until you close it — a reload keeps them — separately for each account you work in. They hold filters, never message text. Up to 12 tabs can be open at once; to open another, close one.
 

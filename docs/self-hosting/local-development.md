@@ -70,9 +70,10 @@ HF_TOKEN=your_huggingface_token_here
 # Set to false for faster startup during development
 PRELOAD_MODELS=true
 
-# Optional: Fernet key for encrypting provider tokens at rest
+# Fernet key for encrypting provider tokens at rest
 # Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-# Leave empty to store tokens in plaintext (fine for local dev)
+# Leave empty to store tokens in plaintext (fine for local dev);
+# required with ENVIRONMENT=production, which refuses to start without it
 PROVIDER_TOKEN_ENCRYPTION_KEY=
 
 # Billing (disabled by default for self-hosted / local dev)

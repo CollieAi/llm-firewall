@@ -179,8 +179,11 @@ curl -o flagged.pdf \
 Every download writes an entry to the project's audit log (`flagged_file_access`): who, which
 file and its `sha256` — never the file's name or content. Like every audit entry it is written
 on a best-effort basis: should the audit log be unavailable, the download is still served.
-CollieAi's analysts can download retained files to review findings
-([Admin](admin.md#retained-files)); their downloads write the same entry.
+CollieAi's analysts can list and download your retained files to review findings
+([Admin](admin.md#retained-files)) only while an agreement with your account for it is on
+record with CollieAi, and only until the date it names; without one, your files are not
+visible to them. Their downloads write the same entry, attributed to "CollieAi analyst".
+Your own team's downloads do not depend on such an agreement.
 
 ***
 

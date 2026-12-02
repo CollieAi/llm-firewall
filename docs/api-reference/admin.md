@@ -586,12 +586,17 @@ No response body.
 ## Retained files
 
 The files projects keep for review after a detector flagged them
-([Retained files](files.md#retained-files-preview)), for CollieAi's analysts. Every download
-writes an entry to the project's audit log (`flagged_file_access`).
+([Retained files](files.md#retained-files-preview)), for CollieAi's analysts. An analyst sees
+and downloads only the files of accounts that have an analyst agreement on record whose date is
+still ahead; the deployment's operator records it on the server, no API sets it. Every other
+account's files answer as if they did not exist. The agreement is read at each request, so one
+that ends or is withdrawn closes the files at once. Every download writes an entry to the
+project's audit log (`flagged_file_access`).
 
 ### GET /api/v1/admin/files
 
-List every project's retained files, the soonest to be deleted first (at most 200).
+List the retained files of the accounts with a current analyst agreement, the soonest to be
+deleted first (at most 200). An empty list means no such account retains a file.
 
 **URL:** `https://app.collieai.io/api/v1/admin/files`
 
@@ -614,8 +619,8 @@ List every project's retained files, the soonest to be deleted first (at most 20
 
 ### GET /api/v1/admin/files/{file\_id}/download
 
-Download a retained file of any project — the bytes, as `application/octet-stream` with
-`Content-Disposition: attachment`.
+Download a retained file of an account with a current analyst agreement — the bytes, as
+`application/octet-stream` with `Content-Disposition: attachment`.
 
 **URL:** `https://app.collieai.io/api/v1/admin/files/{file_id}/download`
 
@@ -627,5 +632,5 @@ Download a retained file of any project — the bytes, as `application/octet-str
 | ------ | ----------- |
 | `401`  | Not authenticated |
 | `403`  | Admin role required |
-| `404`  | No such retained file (`file_not_found`) |
+| `404`  | No such retained file, or its account has no current analyst agreement (`file_not_found`) |
 | `409`  | The stored bytes are missing or are not the bytes uploaded (`file_unreadable`) |

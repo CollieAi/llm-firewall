@@ -371,7 +371,7 @@ For API-based rule creation:
 | Property                       | Type   | Default                                 | Description                                                     |
 | ------------------------------ | ------ | --------------------------------------- | --------------------------------------------------------------- |
 | `model_id`                     | string | first allowlisted model                 | HuggingFace model ID. If omitted, CollieAi uses the first model (alphabetical) in your deployment's allowlist; set explicitly to pin one. |
-| `model_revision`               | string | `null`                                  | Git commit hash for version pinning                             |
+| `model_revision`               | string | `null`                                  | Git commit hash for version pinning. A deployment may load models only from what it has already fetched; there, a revision it does not have makes the check fail, handled by `decision_on_error`. Leave it unset to use the deployment's revision. |
 | `threshold`                    | float  | `0.80`                                  | Confidence threshold (0.0-1.0)                                  |
 | `labels_to_block`              | list   | `["jailbreak", "INJECTION", "LABEL_1"]` | Labels that trigger                                             |
 | `min_length`                   | int    | `40`                                    | Skip messages shorter than this (reduces false positives)       |
