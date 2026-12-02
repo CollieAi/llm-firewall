@@ -173,6 +173,14 @@ This is useful for:
 
 See [Policies](policies.md) for details on creating and managing policies.
 
+## Disabling a project
+
+Turning off **Project active** in the project's **Configuration** stops all of
+its API keys at once, without deleting anything: every request with one of
+them is refused with `403` and the code `project_inactive` until you turn it
+back on. See [API keys](../getting-started/api-keys.md#disabling-a-project)
+for what happens to jobs already in progress.
+
 ## Deleting a project
 
 Deleting a project is a **hard delete**. The project and its API keys are permanently removed. However, policies and rules linked to the project are **preserved** -- they are unlinked, not deleted. This means:

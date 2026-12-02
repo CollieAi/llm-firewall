@@ -122,7 +122,7 @@ it first in your image:
 ```dockerfile
 FROM ghcr.io/berriai/litellm:v1.102.4
 RUN python3 -m ensurepip \
- && python3 -m pip install --no-cache-dir collieai-litellm-guardrail==1.0.0
+ && python3 -m pip install --no-cache-dir collieai-litellm-guardrail==1.1.1
 ```
 
 Pin the version, so that rebuilding the image does not change it.
@@ -255,6 +255,14 @@ through unchanged. In block mode it is refused before the model — and so is a
 chat call that asks for audio or another output than text — except
 embeddings, rerank and moderation, which pass unchecked.
 
+A reply is checked by its text. A reply that also carries the model's
+reasoning or its refusal (`refusal`, any value but null) makes post-call
+outside what the guardrail checks (`reasoning`, `non_text_output`): in
+Monitor it goes on unchanged, in block mode it is refused
+(`unsupported_response`). LiteLLM delivers both to the client beside the
+text, and the guardrail sends CollieAi only the text. Guardrail 1.1.0 and
+earlier checked a reply with a refusal by its text alone; upgrade to 1.1.1.
+
 ## Blocking
 
 With `enforcement_mode: block` (guardrail 1.0.0 or later) the guardrail
@@ -304,7 +312,7 @@ masking rule, open **Configure rules** and set the rule's decision to
 | A rule blocks the model's reply | `400`, `Response blocked by the CollieAi policy (response_blocked)`; the model was called and its provider bills the tokens, but the model's text is not sent | the same; LiteLLM records the call as failed, with no tokens or spend (seen with LiteLLM 1.106.5), so its budgets don't count it |
 | The check could not be made: CollieAi unreachable, the deadline, `busy`, any other error | `503`, `CollieAi guardrail unavailable (guardrail_unavailable)` | `guardrail_failed_to_respond`, `"BLOCKED"` |
 | The request is over the limits CollieAi checks, or of a text shape it doesn't take (bypass `limit`, `shape`) | `400`, `… (unsupported_request)`, `(unsupported_response)` for the model's reply | `guardrail_intervened`, `"BLOCKED"` |
-| A call outside what the guardrail checks: streaming, tools, more than one choice, non-text input, audio or other non-text output asked of the model, reasoning, Responses, `/v1/messages`, pass-through routes, any other call type | `400`, `… (unsupported_request)` before the model, `(unsupported_response)` after it | `guardrail_intervened`, `"BLOCKED"` |
+| A call outside what the guardrail checks: streaming, tools, more than one choice, non-text input, audio or other non-text output asked of the model, reasoning, Responses, `/v1/messages`, pass-through routes, any other call type | `400`, `… (unsupported_request)` before the model, `(unsupported_response)` after it, such as for a reply with reasoning or a refusal | `guardrail_intervened`, `"BLOCKED"` |
 | Embeddings, rerank, moderation | passes unchecked | `not_run` |
 | Nothing blocks | the call goes on unchanged | as in Monitor |
 
@@ -403,8 +411,9 @@ production traffic goes through block mode, tell
 * **A phase holds at most 32 texts, 4,096 characters each and 16,384 in
   all.** Pre-call sends the text of every message, the history included, so a
   long conversation is a bypass `limit`; in block mode it is refused (`400`).
-* **The model's reasoning is not checked.** A reply that carries reasoning
-  makes post-call a call outside what the guardrail checks.
+* **The model's reasoning and its refusal are not checked.** A reply that
+  carries reasoning, or a refusal that is not null, makes post-call a call
+  outside what the guardrail checks.
 * **A burst beyond CollieAi's capacity is a bypass `busy`**, see
   [Capacity](#capacity). The call goes on unchanged; in block mode it is
   refused with `503`. If the summary shows a lasting `busy` share, tell

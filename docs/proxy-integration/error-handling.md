@@ -27,7 +27,7 @@ Every error response follows the same structure:
 | --------- | -------------- | -------------------------------------------------------- |
 | `message` | string         | A human-readable explanation of what went wrong.         |
 | `type`    | string         | The category of error (see table below).                 |
-| `code`    | string, int, or null | Machine-readable code: a string for policy/route errors (e.g. `content_blocked`); the numeric HTTP status for auth/validation errors; may be null. |
+| `code`    | string, int, or null | Machine-readable code: a string for policy/route errors (e.g. `content_blocked`) and for a disabled project (`project_inactive`); the numeric HTTP status for other auth/validation errors; may be null. |
 
 ## Error Types
 
@@ -40,6 +40,7 @@ Every error response follows the same structure:
 | 400         | `restore_tools_header_invalid` | `restore_tools_header_invalid` | The `X-CollieAi-Restore-Tools` header does not follow its format, or names a tool that is not in the request's `tools` ([tool calls](../security-rules/detecting-pii/pseudonymization.md#tool-calls)). Nothing was sent to the model. |
 | 401         | `authentication_error`  | `401`              | The API key is missing, malformed, expired, or does not exist.      |
 | 403         | `forbidden_error`       | `403`              | The account is disabled, or the request IP is not in the allowlist. |
+| 403         | `forbidden_error`       | `project_inactive` | The key's project is disabled (**Project active** is off). Every key of the project is refused until it is turned back on ([disabling a project](../getting-started/api-keys.md#disabling-a-project)). |
 | 404         | `not_found_error`       | `404`              | The model or resource was not found.                                |
 | 422         | `validation_error`      | `422`              | The request failed schema validation.                               |
 | 422         | `pseudonymization_unsupported_request` | `pseudonymization_unsupported_request` | A [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) enforces and the request carries images, audio or files, or asks for non-text output. Nothing was sent to the model. (`/v1/messages` refuses tools, images and documents for every request with `400 unsupported_for_provider`.) |
@@ -211,6 +212,9 @@ def send_message(user_input: str) -> str:
             # Output rule blocked the model's response
             return "The model's response was blocked by a security policy."
 
+        if e.code == "project_inactive":
+            return "This project is disabled."
+
         if e.status_code in (401, 403):
             # Authentication failure or IP not in the allowlist
             return "Authentication failed. Check your API key and IP allowlist."
@@ -319,6 +323,9 @@ async function sendMessage(userInput) {
       if (error.code === "response_blocked") {
         return "The model's response was blocked by a security policy.";
       }
+      if (error.code === "project_inactive") {
+        return "This project is disabled.";
+      }
       if (error.status === 401 || error.status === 403) {
         // Authentication failure or IP not in the allowlist
         return "Authentication failed. Check your API key and IP allowlist.";
@@ -414,7 +421,7 @@ try {
 
 1. Verify your API key starts with `clai_`.
 2. Confirm the key has not expired by checking the dashboard.
-3. A disabled account or a request from an IP outside your allowlist returns `403 forbidden_error`.
+3. A disabled account or a request from an IP outside your allowlist returns `403 forbidden_error`; a key of a disabled project returns it with the code `project_inactive`.
 4. Check that the `Authorization` header is formatted as `Bearer clai_your_api_key_here`.
 5. If using environment variables, confirm `OPENAI_API_KEY` is set to your CollieAi key (not your OpenAI key).
 

@@ -78,14 +78,20 @@ File names longer than 255 characters are shortened to 255.
 | ------ | --------------------------- | -------------------------------------------------------------------- |
 | 411    | `length_required`           | The request has no `Content-Length`.                                 |
 | 413    | `file_too_large`            | The file is larger than the limit (20 MB by default).                |
+| 415    | `multipart_required`        | The body is not a `multipart/form-data` form.                        |
 | 422    | `file_analysis_unavailable` | File analysis is not enabled on this deployment.                     |
 | 422    | `invalid_purpose`           | `purpose` is not `analysis`.                                         |
 | 422    | `empty_file`                | The file has no bytes.                                               |
 | 422    | `missing_file`              | The form has no file in the field `file`.                            |
 | 422    | `invalid_retain`            | `retain` is not `true` or `false`.                                   |
 | 429    | `file_quota_exceeded`       | The project already stores its maximum of files or bytes (by default 100 files, 200 MB). Released files keep counting until their bytes are deleted. |
+| 429    | `project_uploads_busy`      | The project already has its maximum of uploads in progress (2 by default). Retry after the `Retry-After` seconds. |
 | 503    | `file_store_full`           | The store has no room right now. Retry later.                        |
 | 503    | `file_uploads_busy`         | Too many uploads at once. Retry after the `Retry-After` seconds.     |
+
+The type of the body, the project's file count and its uploads in progress are checked before the
+form is parsed. Upload a project's files a couple at a time, or retry `project_uploads_busy` after
+the `Retry-After` seconds.
 
 ***
 

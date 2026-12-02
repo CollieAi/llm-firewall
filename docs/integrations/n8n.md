@@ -170,10 +170,10 @@ What to know:
 * Without **Input Check Job ID**, Check Output checks the reply on its own
   and restores nothing: the reply keeps the stand-ins, and a stand-in rule
   with direction Input and Output masks each with a label.
-* It needs a deployment that uses stand-ins on the jobs API, which the
-  deployment turns on separately; app.collieai.io does not yet. Where it
-  does not, the stand-in rule masks each value in Check Input's
-  `collieai.text` with a label, such as `[IBAN_REDACTED]`, and Check Output
+* It needs a deployment that uses stand-ins on the jobs API: app.collieai.io
+  does; other deployments turn them on separately. Where it does not, the
+  stand-in rule masks each value in Check Input's `collieai.text` with a
+  label, such as `[IBAN_REDACTED]`, and Check Output
   returns the reply as the Output rules leave it: nothing is restored. The
   option and **Input Check Job ID** still work, with the labels in place of
   stand-ins. The proxy credential uses stand-ins wherever the deployment has

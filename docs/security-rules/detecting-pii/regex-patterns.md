@@ -119,7 +119,53 @@ Use Python's `re` module flag values:
 | `re.DOTALL`     | 16    | `.` matches newline characters           |
 | `re.VERBOSE`    | 64    | Allow whitespace and comments in pattern |
 
-Combine flags by adding values: `re.IGNORECASE + re.MULTILINE = 10`
+Combine flags by adding values: `re.IGNORECASE + re.MULTILINE = 10`. `re.UNICODE` (32) and `re.ASCII` (256)
+are accepted too; any other value (such as `re.DEBUG`) is refused.
+
+## Supported syntax and limits
+
+Regex rules run under limits that bound what a pattern can cost, so a pattern that backtracks without end cannot
+hold up message processing.
+
+**Syntax.** Patterns are Python `re` patterns, compiled and matched by Python's `re` module, so they match exactly
+as `re` matches: its `\w`, `\d`, `\s` and `\b` for Unicode text, lookarounds, backreferences, named groups, lazy,
+atomic and possessive quantifiers. Syntax of other regex engines that `re` rejects, such as `\p{L}` or a
+variable-width look-behind, is refused.
+
+**Limits.**
+
+| Limit                      | Value                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| Patterns per rule          | 64, none of them empty                                                                     |
+| Characters per pattern     | 4,096                                                                                      |
+| Characters per replacement | 1,024                                                                                      |
+| Compiling                  | A rule's patterns must compile within a short CPU-time budget (the built-in presets take a small part of it). Patterns made of many wide case-insensitive ranges (`(?i)[\u0000-\uffff]` repeated) can exceed it |
+
+**Time.** The patterns of a rule share a CPU-time budget for each text they check, and the budget grows with the
+length of the text. Ordinary patterns, the built-in presets among them, finish well inside it; a pattern that
+backtracks catastrophically (for example `(a|a)*$` on a long run of `a`) is stopped when the budget runs out.
+
+**When a rule cannot check the whole text.** If a pattern is stopped by the budget, is refused, or fails while it
+runs, the rule fails closed, according to its decision:
+
+* `block` — the message is blocked; a stream is stopped;
+* `mask` — the whole message is masked with `mask_char`; in a stream, the text being checked at that point;
+* `allow` — the rule does not allow the message, so the rules after it still run.
+
+A rule in monitor mode records the firing and enforces nothing. Logs show such a firing as "Check did not finish —
+rule applied" and the Playground marks it "check did not finish". In the rule tester's `match_info` it carries
+`"error": true` and a `failure_reason`: `time_budget_exhausted`, `pattern_refused` or `pattern_error`.
+
+**Saving.** A rule outside these limits is refused with `422`. The message starts with a code and names the
+pattern by its number, for example `regex_pattern_too_long: pattern 2: …`. The codes are `regex_pattern_invalid`
+(empty, not a valid Python regex, or flags other than those above), `regex_pattern_too_long`, `regex_replacement_too_long`,
+`regex_too_many_patterns`, `regex_pattern_too_complex` (the rule's patterns take too long to compile) and
+`regex_replacement_invalid` (a replacement that refers to a group the pattern does not have, or uses an escape
+Python does not accept).
+
+**Rules saved before these limits.** A rule whose saved patterns the limits refuse keeps running, failing closed as
+above, until its patterns are fixed and saved. The rule editor shows the reason, and the Rules API returns it in
+the rule's `config_error`.
 
 ## System Presets
 
@@ -481,6 +527,10 @@ When a regex rule matches, the following metadata is returned:
 | `end`          | integer | End position of first match           |
 | `replacement`  | string  | Replacement text used                 |
 
+This is what the rule tester and an API response return. The log entry keeps only the positions — `start`, `end`
+and each match's `start` and `end` — not the matched text, the pattern or the replacement (see
+[Data retention](../../projects-and-policies/data-retention.md#what-a-log-entry-keeps-of-a-rule)).
+
 ## Common Patterns Reference
 
 ### Personal Information
@@ -546,7 +596,8 @@ curl -X POST '.../rules/{rule_id}/test' \
 
 ### 4. Consider Performance
 
-* Avoid catastrophic backtracking patterns (e.g., `(a+)+`)
+* Avoid catastrophic backtracking patterns (e.g., `(a+)+`, `(a|a)*`): such a pattern is stopped when its time budget
+  runs out, and the rule then fails closed (see [Supported syntax and limits](#supported-syntax-and-limits))
 * Use atomic groups or possessive quantifiers where possible
 * Keep patterns specific rather than overly broad
 
@@ -612,6 +663,9 @@ curl -X POST '.../rules/{rule_id}/test' \
 
 ### Why is my regex rule slow?
 
+A rule whose patterns run out of their time budget fails closed: it blocks, or masks the whole message, and Logs say
+"Check did not finish — rule applied". Look for nested or overlapping repeats such as `(a+)+` or `(a|a)*`.
+
 1. **Avoid backtracking**: Use `(?:...)` non-capturing groups
 2. **Be specific**: Narrow down character classes
 3. **Limit quantifiers**: Use `{1,10}` instead of `+` where possible
@@ -619,13 +673,14 @@ curl -X POST '.../rules/{rule_id}/test' \
 
 ## Configuration Schema
 
-The regex config is validated by the `RegexConfig` Pydantic model. Patterns are compiled at validation time to catch invalid regex early.
+The regex config is validated by the `RegexConfig` Pydantic model. Patterns are compiled at validation time, within
+the [limits](#supported-syntax-and-limits), to catch an invalid or oversized pattern early.
 
 ### New format (recommended)
 
 | Property    | Type   | Required | Default | Constraints                                        |
 | ----------- | ------ | -------- | ------- | -------------------------------------------------- |
-| `patterns`  | array  | **Yes**  | -       | Array of `{pattern, replacement?, flags?, surrogate?}` entries |
+| `patterns`  | array  | **Yes**  | -       | Array of `{pattern, replacement?, flags?, surrogate?}` entries, at most 64 |
 | `mask_char` | string | No       | `*`     | Exactly 1 character                                |
 | `surrogate_style` | string | No | -       | `token`; only on a rule whose patterns name a `surrogate` type |
 
@@ -633,7 +688,7 @@ Each pattern entry:
 
 | Property      | Type    | Required | Default | Constraints                  |
 | ------------- | ------- | -------- | ------- | ---------------------------- |
-| `pattern`     | string  | **Yes**  | -       | Must be a valid Python regex |
+| `pattern`     | string  | **Yes**  | -       | A valid Python regex within the limits |
 | `replacement` | string  | No       | -       | Text to replace matches with |
 | `flags`       | integer | No       | `0`     | Python `re` module flags     |
 | `surrogate`   | string  | No       | -       | An entity type; not together with `replacement` |
@@ -642,7 +697,7 @@ Each pattern entry:
 
 | Property      | Type    | Required | Default | Constraints                  |
 | ------------- | ------- | -------- | ------- | ---------------------------- |
-| `pattern`     | string  | **Yes**  | -       | Must be a valid Python regex |
+| `pattern`     | string  | **Yes**  | -       | A valid Python regex within the limits |
 | `replacement` | string  | No       | -       | Text to replace matches with |
 | `mask_char`   | string  | No       | `*`     | Exactly 1 character          |
 | `flags`       | integer | No       | `0`     | Python `re` module flags     |

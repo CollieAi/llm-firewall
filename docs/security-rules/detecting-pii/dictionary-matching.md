@@ -42,6 +42,8 @@ The Dictionary Match rule type (`aho_corasick`) enables efficient multi-pattern 
 
 You must provide exactly one of `dictionary_id` or `dictionary_group_id`.
 
+Either one must name a dictionary or group of your account, or a system one: any other id — another account's, or one that does not exist — is refused with `422` (see [Dictionaries](../../projects-and-policies/dictionaries.md#user-dictionaries)).
+
 | Property                 | Type            | Required | Default     | Description                                                                                                                                                                                                                     |
 | ------------------------ | --------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dictionary_id`          | string (UUID)   | One of   | -           | ID of a single dictionary to use                                                                                                                                                                                                |
@@ -142,10 +144,10 @@ System dictionaries are **read-only** and cannot be modified or deleted.
 
 Custom dictionaries uploaded by users:
 
-* Isolated per user (only accessible to the creator)
+* Belong to your account: you and the members of your account can see them and use them in rules; no other account can
 * Can be created, updated, and deleted
 * Plain text format (one word/phrase per line)
-* Maximum file size: 5MB
+* Up to 1 MiB of content, terms up to 256 characters ([limits](../../projects-and-policies/dictionaries.md#limits))
 
 ## Dictionary API
 

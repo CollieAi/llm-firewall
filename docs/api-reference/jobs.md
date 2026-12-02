@@ -85,6 +85,11 @@ What this step reads and checks depends on the deployment's coverage profile, re
   expected to take — the reading of their pages included — is weighed against your deadline
   when the job is created; files that would not be checked in time are refused at once
   (`exceeds_client_budget`).
+* **Files of different projects take turns.** On a deployment shared by several projects, each
+  project's files are checked in turn with the others', and one project's files use only a share
+  of the deployment's file checks at a time. The time weighed against your deadline includes your
+  project's files still waiting, and another project's only as far as they take turns with yours:
+  a project that sends many files at once waits mainly for its own.
 * **The text** of a file is checked by the policy's Input rules (the file analysis
   `rule_scope`) and judged by its `llm_detection` rule with that rule's prompt for files,
   [`file_system_prompt`](../security-rules/blocking-threats/llm-detection.md#attached-files-file_system_prompt).
@@ -142,10 +147,10 @@ curl -X POST https://app.collieai.io/v1/jobs \
 ### Stand-ins (preview)
 
 {% hint style="info" %}
-**Status: preview — needs enabling.** The deployment turns stand-ins on for the jobs API
-separately from the proxy; app.collieai.io does not use them on the jobs API yet. Where it does,
-the reply you submit to `POST /v1/jobs/{job_id}/response`, or stream in
-[chunks](#post-v1jobsjob_idchunks), comes back with your values restored.
+**Status: preview — on at app.collieai.io.** Other deployments turn stand-ins on for the jobs
+API separately from the proxy. Where they are on, the reply you submit to
+`POST /v1/jobs/{job_id}/response`, or stream in [chunks](#post-v1jobsjob_idchunks), comes back
+with your values restored.
 {% endhint %}
 
 Where the deployment does not use stand-ins on the jobs API, a stand-in rule acts on a job as an
@@ -332,7 +337,7 @@ curl https://app.collieai.io/v1/jobs/job_abc123def456 \
     "threat_intel_observations": [],
     "llm_detection_stages": null
   },
-  "context_result": null,
+  "context_result": {"status": "disabled"},
   "blocked_by": "none",
   "input_job_id": null,
   "webhook_delivery": {
@@ -352,6 +357,12 @@ curl https://app.collieai.io/v1/jobs/job_abc123def456 \
   "completed_at": "2025-01-15T10:30:05Z"
 }
 ```
+
+`context_result` is the context-analysis verdict, written when the job's Input phase runs. When the context was
+not analyzed it holds only `status`: `disabled` (context analysis is off), `not_provided` (the job sent no `context`)
+or `not_run` (the prompt already blocked). It is `null` before the Input phase has run, and on a job without one. The
+full verdict's fields, `findings` included, are in
+[Context analysis](../security-rules/context-analysis.md#reading-the-verdict).
 
 Once a final job is past both its `expires_at` and the project's `body_retention_hours`, its content is cleared
 ([Job records](../projects-and-policies/data-retention.md#job-records-async-jobs-api)): both results still come back,
@@ -474,7 +485,7 @@ Admission reasons (`files[].admission.reasons`) when a file is not accepted:
 | `rejected` | `too_many_pages` | A PDF of more than 50 pages. |
 | `rejected` | `too_many_cells` | A CSV or XLSX file of more than 200,000 cells, or a CSV file of more than 50,000 rows. |
 | `rejected` | `zip_limits` | An XLSX file whose archive is beyond the limits (entries, unpacked size, compression ratio). |
-| `rejected` | `exceeds_client_budget` | The files would not be checked by your deadline. |
+| `rejected` | `exceeds_client_budget` | The files would not be checked by your deadline, counting the files of your project still waiting. |
 | `failed` | `malformed` | The file cannot be opened. |
 | `failed` | `deadline`, `runner_busy`, `runner_unavailable`, … | The file could not be examined: your deadline had passed, or the service that reads files was busy or unavailable. |
 

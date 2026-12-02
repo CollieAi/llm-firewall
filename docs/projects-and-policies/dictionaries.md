@@ -15,8 +15,9 @@ Dictionaries are word lists used by [Dictionary Match](../security-rules/detecti
 
 * Dictionaries are reusable word lists that power CollieAi's Dictionary Match (Aho-Corasick) rules.
 * CollieAi ships 4 system groups across 23 languages (Content Safety and Prompt Security, each ordered and unordered).
-* You can upload custom dictionaries (up to 5 MB) or auto-extract domain terms from SQL schemas and code.
+* You can create custom dictionaries (up to 1 MiB, terms up to 256 characters) or auto-extract domain terms from SQL schemas and code.
 * Reference a single dictionary by ID or a group with language selection when configuring a rule.
+* A rule can use your account's dictionaries and the system ones — no other account's.
 {% endhint %}
 
 ***
@@ -62,15 +63,51 @@ curl https://app.collieai.io/api/v1/dictionaries \
 
 ## User dictionaries
 
-You can create **custom dictionaries** with your own terms. Custom dictionaries are user-scoped -- only you can see and use them.
+You can create **custom dictionaries** with your own terms. Custom dictionaries belong to your account: you and the [members of your account](../getting-started/team-members.md) can see them and use them in rules; no other account can.
 
-### Size limit
+### Which dictionaries a rule can use
 
-Each custom dictionary can be up to **5 MB** in size. This is enough for tens of thousands of terms.
+A Dictionary Match rule can name your account's dictionaries and the system dictionaries and groups. Any other `dictionary_id` or `dictionary_group_id` — another account's, or one that does not exist — is refused with `422` when the rule is created or updated, the same answer for both:
+
+```json
+{"error": {"message": "dictionary_not_found: dictionary_id names no dictionary of this account or of the system", "type": "validation_error", "code": 422}}
+```
+
+A group id that is refused answers `dictionary_group_not_found`. Switching on a disabled rule checks its dictionary the same way. A rule that names a dictionary your account cannot use (one written before this check) does not evaluate it, and the rule editor says so: point the rule at one of your dictionaries or a system one, or switch it off.
+
+### Limits
+
+Every time a dictionary's content is saved — created from JSON, uploaded, or edited — it is checked against three
+limits, measured on the terms as they are stored (one per line, surrounding spaces and blank lines removed):
+
+| Limit | Default | Error code |
+| --- | --- | --- |
+| Content size | 1 MiB (1,048,576 bytes, UTF-8) | `dictionary_too_large` |
+| One term | 256 characters | `dictionary_term_too_long` |
+| Terms that end with one another, such as `bomb`, `a bomb`, `make a bomb` | 16 | `dictionary_terms_too_nested` |
+
+1 MiB holds tens of thousands of terms; the dictionaries CollieAi ships are under 200 KB. Content over a limit is
+refused with `422` and the error code above, and nothing is saved. The message names the limit and the number
+found (for a long term, its position in the list), never a term. An uploaded file is also refused, with `413`, when
+it is larger than 5 MB before its terms are read.
+
+CollieAi keeps the dictionaries your rules use ready to match, up to about 8 MiB of terms in all across your
+account's dictionaries (about 2 MiB for rules in `unordered` mode); the system dictionaries do not count. A policy
+whose dictionaries need more still checks every term, but the dictionaries past that amount are prepared again for
+each check, which makes those checks slower. A list longer than 1 MiB can be split into several dictionaries, each
+referenced from its own rule; keep the total within that amount.
+
+A dictionary saved before these limits existed keeps working as it is. You can rename it, change its description,
+turn it on or off, or change its case setting; saving new content requires the content to be within the limits.
+
+Self-hosted deployments can change the defaults with `DICTIONARY_MAX_CONTENT_BYTES`, `DICTIONARY_MAX_TERM_CHARS`
+and `DICTIONARY_MAX_SUFFIX_DEPTH`, and the amount kept ready with `DICTIONARY_CACHE_MAX_ACCOUNT_BYTES` (in
+estimated memory: 64 bytes for each byte of terms in substring rules, 256 in unordered ones) within
+`DICTIONARY_CACHE_MAX_BYTES` for the whole process.
 
 ### Creating via JSON body
 
-Pass the dictionary name and a list of words directly in the request body:
+Pass the dictionary name and its terms, one per line, in the request body:
 
 ```bash
 curl -X POST https://app.collieai.io/api/v1/dictionaries \
@@ -78,11 +115,7 @@ curl -X POST https://app.collieai.io/api/v1/dictionaries \
   -H "Content-Type: application/json" \
   -d '{
     "name": "employee-names",
-    "words": [
-      "Alice Johnson",
-      "Bob Smith",
-      "Carol Williams"
-    ]
+    "content": "Alice Johnson\nBob Smith\nCarol Williams"
   }'
 ```
 
@@ -168,7 +201,7 @@ curl -X DELETE https://app.collieai.io/api/v1/dictionaries/{dictionary_id} \
   -H "Authorization: Bearer clai_..."
 ```
 
-You cannot delete system dictionaries. If a custom dictionary is referenced by an active rule, you should remove or update the rule first to avoid matching errors.
+You cannot delete system dictionaries. If a custom dictionary is referenced by an active rule, you should remove or update the rule first to avoid matching errors: a rule whose dictionary was deleted no longer matches, and the rule editor says it names a dictionary your account cannot use.
 
 ***
 
@@ -315,4 +348,4 @@ See [Dictionary Matching](../security-rules/detecting-pii/dictionary-matching.md
 
 **What are dictionaries in CollieAi?** Dictionaries in CollieAi are reusable word lists used by Dictionary Match rules to scan every message for many terms in a single pass — for profanity, PII keywords, prompt injection phrases, or your own custom terms.
 
-**Can I build a dictionary from my own data?** Yes. You can upload a custom dictionary (up to 5 MB) or have CollieAi automatically extract domain-specific terms from SQL schemas, code, and config files, filtering out common words and keywords.
+**Can I build a dictionary from my own data?** Yes. You can upload a custom dictionary (up to 1 MiB) or have CollieAi automatically extract domain-specific terms from SQL schemas, code, and config files, filtering out common words and keywords.

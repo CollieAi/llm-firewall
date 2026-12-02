@@ -119,6 +119,10 @@ Paginated responses include metadata:
 
 * [Jobs](jobs.md) -- Create and manage async processing jobs.
 
+### Tool calls
+
+* [MCP gateway](mcp-gateway.md) -- Check MCP tool calls and their results (preview, Monitor only).
+
 ### Resources
 
 * [Projects](projects.md) -- Create and manage projects.

@@ -329,12 +329,13 @@ docker compose exec clickhouse clickhouse-client --user collieai --password coll
 
 The background worker supports the following environment variables:
 
-| Variable                     | Default | Description                                                                                                                                                                 |
-| ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WORKER_CONCURRENCY`         | `10`    | Number of consumer coroutines per worker process. Each one races on all four queues (input / output / playground filtering + delivery) via multi-key BRPOP.                 |
-| `WORKER_QUEUE_POLL_INTERVAL` | `0.1`   | Queue polling interval in seconds.                                                                                                                                          |
-| `REDIS_POOL_SIZE`            | `40`    | Hard cap on Redis connections per worker process. **Must satisfy** `REDIS_POOL_SIZE >= WORKER_CONCURRENCY + 20` — the worker refuses to boot otherwise. Bump both together. |
+| Variable                       | Default | Description |
+| ------------------------------ | ------- | ----------- |
+| `WORKER_CONCURRENCY`           | `10`    | Number of filtering consumer coroutines per worker process. Each one races on the three filtering queues (input / output / playground) via multi-key BRPOP. |
+| `WEBHOOK_DELIVERY_CONCURRENCY` | `8`     | Number of webhook delivery consumers per worker process — a pool of their own, so deliveries to slow endpoints never hold a filtering consumer. Keep it within `POSTGRES_MAX_OVERFLOW`: a delivery takes a database connection beside the filtering consumers' pool for its reads and writes (never while its request is in flight). |
+| `WORKER_QUEUE_POLL_INTERVAL`   | `0.1`   | Queue polling interval in seconds. |
+| `REDIS_POOL_SIZE`              | `40`    | Hard cap on Redis connections per worker process. **Must satisfy** `REDIS_POOL_SIZE >= WORKER_CONCURRENCY + WEBHOOK_DELIVERY_CONCURRENCY + 20` — the worker refuses to boot otherwise. |
 
 Add these to your `.env` file or export them in the worker terminal before starting.
 
-> **Note:** if you raise `WORKER_CONCURRENCY`, raise `REDIS_POOL_SIZE` in lockstep. The worker enforces the relationship at startup with a clear error message naming both knobs.
+> **Note:** if you raise `WORKER_CONCURRENCY` or `WEBHOOK_DELIVERY_CONCURRENCY`, raise `REDIS_POOL_SIZE` with it. The worker enforces the relationship at startup with a clear error message naming all three settings.

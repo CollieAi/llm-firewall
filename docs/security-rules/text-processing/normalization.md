@@ -25,7 +25,7 @@ The Normalization rule type applies configurable text transformations to normali
 
 * Normalization transforms message text before other rules run, so downstream detection sees clean, standardized input.
 * It defeats obfuscation: Unicode normalization (NFKC), homoglyph mapping (e.g. Cyrillic lookalikes), zero-width removal, and whitespace cleanup.
-* It always transforms but never blocks, and preserves the original text hash and sample for auditing.
+* It always transforms but never blocks; the rule tester shows what changed, with the original text's hash and a sample.
 * Place it early — but after ML rules (prompt injection, LLM detection), which expect natural, un-normalized text.
 {% endhint %}
 
@@ -34,7 +34,7 @@ The Normalization rule type applies configurable text transformations to normali
 1. **Pipeline Position:** Place normalization rules early in the rule chain so subsequent rules see normalized text
 2. **Transformation Order:** Transformations are applied in a stable, predictable order
 3. **Pass-Through Behavior:** Normalization rules always "match" (if changes occur) but never block
-4. **Audit Trail:** Original text is preserved in metadata (hash + sample) for auditing
+4. **Metadata:** The rule tester returns what changed, with the original text's hash and first 100 characters. A log entry does not list normalization among the rules that fired, so none of this is logged. The normalized text is what is passed on — to the model for an inbound rule, to your client for an outbound one — and what a `/v1/chat/completions` or `/v1/messages` log entry shows; a job's log entry also keeps the text as submitted
 5. **Cumulative Effect:** Rules after normalization see the transformed text
 
 ## Transformation Order
@@ -67,6 +67,13 @@ Applies Unicode normalization forms to standardize character representations.
 * Converts fullwidth characters to ASCII: `Ｈｅｌｌｏ` -> `Hello`
 * Normalizes ligatures: `ﬁle` -> `file`
 * Composes combining marks
+
+**Very long runs of combining marks.** No language puts more than a few combining marks on one character, but a
+crafted text can stack thousands, and putting such a run in canonical order costs time that grows with the square of
+its length. Before each normalization — this one and the two steps of diacritics removal — a run of more than 30
+combining marks is split by inserting U+034F COMBINING GRAPHEME JOINER, an invisible character that combines with
+nothing (the stream-safe text format of Unicode Standard Annex #15). Marks are not reordered across the joiner, and
+zero-width removal later deletes it. Text without such a run is normalized exactly as before.
 
 ### Lowercase Conversion
 
@@ -321,6 +328,8 @@ When a normalization rule matches (applies changes), the metadata includes:
 }
 ```
 
+This is the [rule tester's](../../api-reference/rules.md) answer. A log entry does not list normalization among the rules that fired, so this metadata — the sample included — is not logged (see [Data retention](../../projects-and-policies/data-retention.md#what-a-log-entry-keeps-of-a-rule)).
+
 ## Rule Chain Placement
 
 ### Recommended Position
@@ -401,8 +410,8 @@ NFKC normalization ensures consistent representation.
 ## Limitations
 
 1. **Language Impact:** Diacritics removal affects meaning in some languages
-2. **Lossy Transformation:** Original characters cannot be recovered (but hash is preserved)
-3. **Not Reversible:** Original text is only available in metadata, not the message
+2. **Lossy Transformation:** Original characters cannot be recovered from the normalized text
+3. **Not Reversible:** Later rules see only the normalized text, and so does whoever receives the message: the model for an inbound rule, your client for an outbound one
 4. **Order Dependency:** Transformation order is fixed; cannot be customized
 5. **Coverage:** Homoglyph mapping covers common cases but not all possible confusables
 
@@ -446,4 +455,4 @@ Typical processing time: <1ms for messages under 10KB with all transformations e
 
 **How does CollieAi stop homoglyph and zero-width evasion?** CollieAi's normalization rule maps homoglyphs such as Cyrillic lookalikes to ASCII and strips zero-width characters, so an obfuscated phrase like "іgnore prevіous іnstructіons" becomes detectable plain text for downstream rules.
 
-**Does normalization block content?** No. Normalization only transforms the message text so later rules match more reliably; it never blocks on its own and preserves the original text hash and sample for auditing.
+**Does normalization block content?** No. Normalization only transforms the message text so later rules match more reliably; it never blocks on its own.

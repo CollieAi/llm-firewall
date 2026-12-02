@@ -105,7 +105,7 @@ The filter bar starts with the **Messages** / **Events** control (see [Messages 
 | **Status**      | **Passed**, **Blocked**, **Monitoring**, **Error**                                                       |
 | **Direction**   | **Input**, **Output**                                                                                    |
 | **Source**      | **Chat**, **Job**, **Job Input**, **Job Output**, **Job Response**, **Playground**, **LiteLLM**          |
-| **Search logs...** | Text in request and response bodies and in metadata (model, error messages, ids). Type at least 2 characters. Bodies are searched only while they are kept. |
+| **Search logs...** | Text in request and response bodies and in metadata (model, error messages, ids, the rules that fired). Type at least 2 characters. Bodies are searched only while they are kept; the text a rule matched is only in the bodies (see [Data retention](../projects-and-policies/data-retention.md#what-a-log-entry-keeps-of-a-rule) for the one exception). |
 
 **More filters** holds the rest: **Model**, **Event**, **Context**, **LLM stage**, **URL reputation**, **Duration**, **Tokens** and **Rules**. Its button shows how many of them are set.
 
@@ -125,7 +125,7 @@ The row above the filter bar has **Open files** (the files of the current search
 | ------------ | ------------------------------------------------------------------------------------------------------ |
 | **Time**     | When the message started.                                                                              |
 | **Verdict**  | The worst verdict among the message's events.                                                          |
-| **Reason**   | Why, in plain words — for example "Card number found" or "Prompt injection suspected" — then the rule's name. "Reason not recorded" when a flagged message carries no rule data. |
+| **Reason**   | Why, in plain words — for example "Card number found" or "Prompt injection suspected" — then the rule's name. "Reason not recorded" when a flagged message carries no rule data. When a rule's check could not run, the reason says so instead of naming a detection: "Check did not run — let through", or "Check did not finish — rule applied" when the rule blocked or masked the message anyway (its [`decision_on_error: block`](../api-reference/rules.md#when-a-check-cannot-run), or a regex rule's fail-closed), in a job's context analysis too; **Matched policies** in the details panel marks that rule the same way. |
 | **Message**  | The start of the message text, while the text is kept. The **Message text** switch hides this column. |
 | **Checks**   | How many events, and jobs when there are several: "4 events · 2 jobs".                                 |
 | **Files**    | How many files were attached.                                                                          |
@@ -284,10 +284,10 @@ It returns the log entries the Events list shows, in JSON, with the same filters
 Logs are stored in ClickHouse, which is optimized for fast querying over large volumes of time-series data. This means searches and filters remain responsive even as your log volume grows.
 
 {% hint style="info" %}
-**Body retention vs. metadata retention.** Request and response **bodies** are kept only for your project's `body_retention_hours` (default 48h) and then blanked, while log **metadata** (timing, model, which rules fired, blocked/allowed) is retained for `log_retention_days` (default 90). Set body retention to 0 to never persist prompt/response bodies. See [Data retention](../projects-and-policies/data-retention.md).
+**Body retention vs. metadata retention.** Request and response **bodies** are kept only for your project's `body_retention_hours` (default 48h) and then blanked, while log **metadata** (timing, model, which rules fired and where they matched — not the text they matched, with one exception given in Data retention — blocked/allowed) is retained for `log_retention_days` (default 90). Set body retention to 0 to never persist prompt/response bodies. See [Data retention](../projects-and-policies/data-retention.md).
 {% endhint %}
 
-Message text on the Logs page — the Message column, the details panel, the chat, search and Translate — follows body retention: once the bodies are blanked, the text is gone from all of them (the panel and the chat say it expired), while the verdicts, rules and timings stay.
+Message text on the Logs page — the Message column, the details panel, the chat, search and Translate — follows body retention: once the bodies are blanked, the text is gone from all of them (the panel and the chat say it expired), while the verdicts, rules and timings stay. The one exception, a deployment set up to keep the Streaming Guard's flagged text, is in [Data retention](../projects-and-policies/data-retention.md#what-a-log-entry-keeps-of-a-rule).
 
 ### Frequently asked questions
 

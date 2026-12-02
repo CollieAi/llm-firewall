@@ -76,6 +76,8 @@ Add a new provider token.
 | `base_url`       | string  | No       | Optional custom base URL                                 |
 | `set_as_default` | boolean | No       | Set as default token for this provider. Default: `false` |
 
+A `base_url` must be an `https` URL on a public address. Each request CollieAi sends to it — each retry counted on its own — may take up to 10 minutes in total, streamed or not, and its answer may be up to 64 MiB; CollieAi asks for an uncompressed answer and does not read a compressed one. A request past these limits fails with a connection error. A self-hosted deployment sets the limits with `TENANT_PROVIDER_TOTAL_TIMEOUT` and `TENANT_PROVIDER_MAX_RESPONSE_BYTES`.
+
 ### Example Request
 
 ```bash
