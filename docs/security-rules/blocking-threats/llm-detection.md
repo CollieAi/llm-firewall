@@ -56,7 +56,7 @@ An answer phase 1 cannot place always goes to phase 2. A custom phase-1 prompt t
 
 ### Phase 2 — check
 
-Phase 2 reads the message together with the previous messages of the same conversation — up to `history_turns` of them, 6 by default. It answers `safe`, `injection` or `misuse`. It is not told which category phase 1 chose: it judges the message itself.
+Phase 2 reads the message together with the previous messages of the same conversation — up to `history_turns` of them, 6 by default. A message whose text was cleared after the project's body retention ([Job records](../../projects-and-policies/data-retention.md#job-records-async-jobs-api)) is no longer among them. It answers `safe`, `injection` or `misuse`. It is not told which category phase 1 chose: it judges the message itself.
 
 A job belongs to a conversation through its `conversation_id` (the SDK's `conversation_id` argument, or the `conversation_id` field on `POST /v1/jobs`). A job without one is judged on its own, like the first message of a conversation.
 
