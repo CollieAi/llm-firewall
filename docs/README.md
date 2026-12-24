@@ -10,17 +10,17 @@ icon: paw
 
 CollieAi is an AI firewall (LLM security gateway) **—** a drop-in proxy that intercepts API calls to large language models, applies configurable security rules to both input and output, and routes requests to your chosen LLM provider.
 
-CollieAi is **OpenAI-compatible** and supports **Anthropic's native Messages API** — change one line of code and your existing OpenAI or Anthropic SDK calls flow through CollieAi. Through these protocols it secures OpenAI, Anthropic Claude, Google Gemini, Azure OpenAI, AWS Bedrock, and self-hosted models (vLLM, Ollama, LocalAI).
+CollieAi is **OpenAI-compatible** and supports **Anthropic's native Messages API** — change the base URL and the API key, and your existing OpenAI or Anthropic SDK calls flow through CollieAi. Through these protocols it secures OpenAI, Anthropic Claude, Google Gemini, Azure OpenAI, AWS Bedrock, and self-hosted models (vLLM, Ollama, LocalAI).
 
 
 
 {% tabs %}
-{% tab title="Point your SDK at CollieAi and secure any LLM provider — one line" %}
+{% tab title="Point your SDK at CollieAi and secure any LLM provider" %}
 ```python
 # Before — direct call to OpenAI
 client = OpenAI(api_key="sk-...")
 
-# After — change base_url, full protection
+# After — change base_url and the API key, full protection
 client = OpenAI(
     base_url="https://app.collieai.io/v1",
     api_key="clai_your_project_key",
@@ -35,7 +35,7 @@ client = OpenAI(
 
 ## Key Features
 
-* **Drop-in proxy for any LLM provider** - Point your existing OpenAI or Anthropic SDK at CollieAi by changing the `base_url`. No other code changes needed.
+* **Drop-in proxy for any LLM provider** - Point your existing OpenAI or Anthropic SDK at CollieAi by changing the `base_url` and the API key.
 * **Security Rules Pipeline** - Define input and output rules that inspect, mask, or block content before it reaches the model or your users.
 * **PII Detection** - Identify and redact personally identifiable information (PII) in real time using regex patterns, structured ID validation, and dictionary matching.
 * **Prompt Injection Blocking** - Stop prompt injection and jailbreak attempts in real time with a lightweight ML classifier and LLM-based detection.

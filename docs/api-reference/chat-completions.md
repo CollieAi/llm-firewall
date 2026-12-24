@@ -12,8 +12,10 @@ icon: message
 
 Create a chat completion through the CollieAi proxy. OpenAI-compatible request format. CollieAi auto-routes to the right upstream provider based on the `model` field:
 
-* `gpt-*`, `o1-*`, `o3-*`, `o4-*`, `chatgpt-*`, `text-embedding-*`, `dall-e-*` → **OpenAI**
 * `claude-*`, `claude.*` → **Anthropic** (translated to and from the Messages API)
+* `gpt-*`, `o1-*`, `o3-*`, `o4-*`, `chatgpt-*` and every other name → **OpenAI**, or the custom `base_url` of your OpenAI provider token
+
+This route answers chat completions only. Embedding, image and audio models have endpoints of their own at OpenAI, and CollieAi [does not serve them](../proxy-integration/openai-sdk-integration.md#which-openai-endpoints-does-collieai-serve).
 
 If your project has an Anthropic provider token configured, sending `model="claude-sonnet-4-6"` Just Works — same request shape, same response shape, no client changes. Some OpenAI-only features (`n > 1`, `logprobs`, `response_format`, tool calling, vision) are rejected with `400 unsupported_for_provider` against `claude-*` models so behavior never silently differs from what you requested. See [Anthropic SDK Integration](../proxy-integration/anthropic-sdk-integration.md) for the full compatibility matrix.
 
@@ -38,9 +40,25 @@ Prefer Anthropic's native request shape? Use [`/v1/messages`](messages.md) inste
 | `stop`              | string or array  | No       | Up to 4 sequences where generation stops                   |
 | `tools`             | array            | No       | List of tool/function definitions                          |
 | `tool_choice`       | string or object | No       | Controls tool usage (`auto`, `none`, or specific tool)     |
-| `response_format`   | object           | No       | Force output format (e.g. `{"type": "json_object"}`)       |
+| `response_format`   | object           | No       | `{"type": "text"}` or `{"type": "json_object"}`; `json_schema` is refused |
 | `seed`              | integer          | No       | Seed for deterministic sampling                            |
 | `user`              | string           | No       | End-user identifier for abuse tracking                     |
+
+Besides these, `max_completion_tokens`, `n`, `logprobs`, `top_logprobs`, `logit_bias`, `stream_options`, `parallel_tool_calls`, `reasoning_effort`, `service_tier`, `store`, `modalities` and `metadata` are accepted. Any other field is refused.
+
+### What this route refuses
+
+| Request | Answer |
+| --- | --- |
+| Structured outputs: `response_format` of type `json_schema` | `422 validation_error` |
+| A field this page does not name, such as `web_search_options`, `prediction`, `verbosity`, `audio`, or the legacy `functions` and `function_call` | `422 validation_error` |
+| `tools`, unless `tool_choice` is `none`, on a project whose policy has Output rules, when the request streams or a rule masks. **Starter Monitor**, the policy Get Started creates, has such a rule | `422 tool_calls_unsupported_with_outbound_filtering`, see [Tool Calls and Filtering](#tool-calls-and-filtering) |
+| Image, audio and file parts, where the policy rejects them | `422 binary_parts_rejected`, see [Image, audio and file parts](#image-audio-and-file-parts) |
+| For `claude-*` models: `tools` whatever the `tool_choice`, images and OpenAI-only options | `400 unsupported_for_provider` |
+
+These requests are refused before the model is called. A request with tools can also be refused after the model has answered, for example with `tool_call_items_limit_exceeded`: see [Tool Calls and Filtering](#tool-calls-and-filtering).
+
+If your app depends on a kind of request listed here, send that kind through a [client that goes to OpenAI directly](../proxy-integration/openai-sdk-integration.md#keep-the-other-calls-on-a-direct-client) from the start. Do not use that client to retry a request CollieAi blocked: it would reach the model unchecked.
 
 ### Message Format
 

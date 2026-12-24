@@ -8,7 +8,7 @@
 
 <h4 align="center">
 Drop-in, provider-agnostic AI guardrails proxy that masks PII, blocks prompt injection & jailbreaks, and logs every LLM call. 
-One line change. Works with OpenAI, Anthropic Claude, Google Gemini, Azure OpenAI, AWS Bedrock, and self-hosted models.
+Change the base URL and the API key. Works with OpenAI, Anthropic Claude, Google Gemini, Azure OpenAI, AWS Bedrock, and self-hosted models.
 </h4>
 
 <p align="center">
@@ -25,7 +25,7 @@ One line change. Works with OpenAI, Anthropic Claude, Google Gemini, Azure OpenA
 
 You're building with GPT-4, Claude, Gemini — but every API call is a potential data leak. Users paste credit cards into chat. Attackers inject malicious prompts. Sensitive data flows to third-party models without any filtering.
 
-**LLM Firewall** by [CollieAi](https://collieai.io) is a **drop-in security proxy** that sits between your application and the LLM provider. It inspects, masks, and blocks — in real time, with zero code changes beyond swapping the base URL.
+**LLM Firewall** by [CollieAi](https://collieai.io) is a **drop-in security proxy** that sits between your application and the LLM provider. It inspects, masks, and blocks — in real time, with zero code changes beyond swapping the base URL and the API key.
 
 <!-- GIF: dashboard, policy engine, real-time logs -->
 
@@ -35,7 +35,7 @@ You're building with GPT-4, Claude, Gemini — but every API call is a potential
 
 ## Key Features
 
-- **Drop-in OpenAI-compatible proxy** — change `base_url`, keep your SDK. Python, Node.js, Go, curl — anything that speaks OpenAI works with CollieAi
+- **Drop-in OpenAI-compatible proxy** — change `base_url` and the API key, keep your SDK. Python, Node.js, Go, curl — anything that speaks OpenAI works with CollieAi
 - **PII detection & masking** — regex patterns, structured ID validation (Luhn, MOD-97), and dictionary matching via Aho-Corasick
 - **Prompt injection protection** — ML classifier (10-50 ms) plus optional LLM-based analysis for sophisticated attacks
 - **Flexible policy engine** — 6 configurable rule categories, each with monitor (log only) or enforce (mask/block) mode. Custom regex, dictionaries, thresholds — tune everything per project
@@ -54,7 +54,7 @@ You're building with GPT-4, Claude, Gemini — but every API call is a potential
 
 **1. Point your client at CollieAi**
 
-Sign up for a free API key and change your `base_url`. No SDK required, no architecture changes.
+Sign up for a free CollieAi API key, then change your `base_url` and replace the provider's key with it. No SDK required, no architecture changes.
 
 </td>
 <td width="60%">
@@ -224,7 +224,7 @@ An LLM firewall is a security layer that sits between your application and LLM p
 AI guardrails are the individual rules (block prompt injection, redact PII, filter profanity). An LLM firewall is the enforcement layer that runs those guardrails on live traffic. CollieAi combines both: a configurable guardrail policy engine deployed as a transparent proxy — no SDK or framework integration required.
 
 ### How does CollieAi differ from guardrails libraries like LLM Guard or NeMo Guardrails?
-Libraries run inside your application code — you install, configure, and maintain them per service. CollieAi works at the network level: change your `base_url` and every app, language, and framework is protected by centrally managed policies, with a shared audit trail and dashboard.
+Libraries run inside your application code — you install, configure, and maintain them per service. CollieAi works at the network level: change the `base_url` and the API key, and every app, language, and framework is protected by centrally managed policies, with a shared audit trail and dashboard.
 
 ### How does prompt injection detection work?
 Three layers: dictionary and pattern matching, a lightweight ML classifier (10–50 ms) that catches jailbreaks, role hijacking, and instruction override, and optional LLM-based analysis for sophisticated or paraphrased attacks that evade pattern matching.
@@ -233,7 +233,7 @@ Three layers: dictionary and pattern matching, a lightweight ML classifier (10�
 Yes. Malicious instructions hidden in retrieved documents, web pages, or file content pass through the same inspection pipeline as user input, including base64-decoded hidden payloads.
 
 ### Does it work with AI agents and agentic workflows?
-Yes. Any agent framework that calls an OpenAI-compatible endpoint — LangChain, LlamaIndex, CrewAI, custom agents — is secured by changing the base URL. Both the agent's prompts and the model's responses are filtered.
+Yes. Any agent framework that calls an OpenAI-compatible endpoint — LangChain, LlamaIndex, CrewAI, custom agents — is secured by changing the base URL and the API key. Both the agent's prompts and the model's responses are filtered.
 
 ### What PII can it redact?
 Credit cards (Luhn-validated), IBANs (MOD-97), SSNs and national IDs for 8 countries, emails, phone numbers, plus custom regex patterns and dictionary lists for names or org-specific terms. Each rule can mask, block, or just monitor.
