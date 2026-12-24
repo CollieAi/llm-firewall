@@ -16,7 +16,7 @@ For OpenAI-shape clients, use [`/v1/chat/completions`](chat-completions.md) inst
 
 **URL:** `https://app.collieai.io/v1/messages`
 
-**Auth:** Bearer token (API key `clai_xxx`)
+**Auth:** API key `clai_xxx`, in the `x-api-key` header or as a Bearer token. If a request carries both, the Bearer token is used.
 
 **Required:** an Anthropic provider token configured in the dashboard.
 
@@ -35,11 +35,11 @@ For OpenAI-shape clients, use [`/v1/chat/completions`](chat-completions.md) inst
 | `stream`         | boolean          | No       | Stream events via SSE. Default `false`.                                                                                                    |
 | `metadata`       | object           | No       | Arbitrary metadata, forwarded to Anthropic.                                                                                                |
 
-Unrecognized top-level fields are forwarded to Anthropic unchanged so body-level betas and new features work without an SDK upgrade. Three Anthropic-SDK reserved kwargs — `extra_body`, `extra_headers`, `extra_query` — are explicitly rejected because they're SDK-level escape hatches that would inject content past CollieAi's filter, prompt-size cap, and audit logging. Note: CollieAi cannot filter or count content the proxy doesn't recognize as text — see restrictions below.
+`service_tier` is accepted too. Any other top-level field is refused, because it could carry content past CollieAi's filter, prompt-size cap, and audit logging — see restrictions below.
 
 ### v1 restrictions
 
-To guarantee that filtering, prompt-size caps, and audit logging apply to every request — the same promise that `/v1/chat/completions` makes — the native route currently accepts **text content only**. The following fields and content block types are rejected with `400 unsupported_for_provider`, matching the rejection set on `/v1/chat/completions` when the model is `claude-*`:
+To guarantee that filtering, prompt-size caps, and audit logging apply to every request — the same promise that `/v1/chat/completions` makes — the native route currently accepts **text content only**. The following fields and content block types are rejected with `400 unsupported_for_provider`, except where the table says `422`:
 
 | Rejected                                       | Why                                                                                                                   |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -50,7 +50,10 @@ To guarantee that filtering, prompt-size caps, and audit logging apply to every 
 | `tool_result` content blocks (user messages)   | Tool output text isn't currently walked by the filter; in agentic flows it often carries the most sensitive data.     |
 | `document` content blocks                      | PDF data isn't filterable.                                                                                            |
 | `thinking` content blocks                      | Extended-thinking content isn't currently filterable.                                                                 |
-| `extra_body`, `extra_headers`, `extra_query`   | Anthropic-SDK escape hatches that would merge into the upstream request after CollieAi's inspection. Always rejected. |
+| Any other top-level field, such as `thinking` (extended thinking), `output_config`, `mcp_servers`, `container` or a top-level `cache_control` | CollieAi does not know what the field carries. Answered with `422 validation_error`; OpenAI's `reasoning_effort`, `store` and `modalities` with `400`. `cache_control` on a text block is accepted. |
+| `extra_body`, `extra_headers`, `extra_query` in the request body | Anthropic-SDK escape hatches that would merge into the upstream request after CollieAi's inspection. Answered with `422 validation_error`. |
+
+Other Anthropic endpoints, such as token counting (`/v1/messages/count_tokens`) and Message Batches (`/v1/messages/batches`), are not served and answer `404`. `/v1/files` does answer, but it is the CollieAi [file API](files.md): a file uploaded there with the Anthropic SDK is stored at CollieAi, not at Anthropic. Keep the calls CollieAi refuses or does not serve on a [client that goes to Anthropic directly](../proxy-integration/anthropic-sdk-integration.md#what-the-native-route-does-not-take); CollieAi does not check them.
 
 Schema also enforces well-formedness on accepted shapes: `messages` cannot be empty, each message needs a `user`/`assistant` role and non-empty `content`, and `text` blocks must carry a non-empty string `text` field. Malformed shapes return `422 validation_error` before any side effects (no quota consumption, no upstream call).
 
@@ -112,19 +115,23 @@ data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta"
 
 ### Error Responses
 
-| Status | Code                       | Cause                                                                                                                                                                                                            |
-| ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `wrong_endpoint`           | Model is not `claude-*`. Use `/v1/chat/completions` for OpenAI models.                                                                                                                                           |
-| 400    | `configuration_error`      | No Anthropic provider token configured.                                                                                                                                                                          |
-| 400    | `unsupported_for_provider` | Request uses a feature listed in [v1 restrictions](messages.md#v1-restrictions) — tools, vision, tool\_use/tool\_result/document/thinking blocks, etc.                                                           |
-| 400    | `policy_violation`         | Content blocked by a configured rule.                                                                                                                                                                            |
-| 400    | `billing_limit`            | Prompt exceeds the plan's `max_prompt_tokens` cap, or the user is past their monthly call limit.                                                                                                                 |
-| 400    | `pseudonymize_header_invalid` | The `X-CollieAi-Pseudonymize` header does not follow its format or limits ([declared values](../security-rules/detecting-pii/pseudonymization.md#declaring-values-for-a-request)). Nothing was sent. |
-| 422    | `pseudonymization_egress_refused` | A value a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) recognises sits where it cannot be replaced: inside a longer word, split across two text blocks of a message, or in a field such as `metadata` or `stop_sequences`. The message names the field, never the value. |
-| 422    | `validation_error`         | Malformed request shape — empty `messages`, missing/invalid `role` or `content`, non-string `text` in a text block, SDK escape-hatch fields, etc. Returned before any side effects (no quota, no upstream call). |
-| 429    | `rate_limit_exceeded`      | Project RPM limit hit, or upstream rate-limited.                                                                                                                                                                 |
-| 503    | `pseudonymization_disabled` / `pseudonymization_unavailable` | A stand-in rule enforces (or the request declares values) and the deployment has pseudonymization turned off, or the request could not be pseudonymized. Nothing was sent. |
-| 5xx    | `anthropic_error`          | Upstream Anthropic error, status code passed through.                                                                                                                                                            |
+| Status | Type | Code | Cause |
+| ------ | ---- | ---- | ----- |
+| 400 | `invalid_request_error` | `wrong_endpoint` | Model is not `claude-*`. Use `/v1/chat/completions` for OpenAI models. |
+| 400 | `invalid_request_error` | `400` | No Anthropic provider token configured: `No Anthropic API key configured. Please add one in your dashboard.` Add one under [Provider Tokens](../projects-and-policies/provider-tokens.md). |
+| 400 | `unsupported_for_provider` | same | Request uses a feature listed in [v1 restrictions](messages.md#v1-restrictions) — tools, vision, tool\_use/tool\_result/document/thinking blocks, etc. |
+| 400 | `policy_violation` | `content_blocked` | An Input rule blocked the request. The model was not called. |
+| 400 | `policy_violation` | `response_blocked` | An Output rule blocked the reply. While streaming, the block arrives as an `event: error` of type `policy_violation`, without a code. |
+| 400 | `billing_limit` | `400` | Prompt exceeds the plan's `max_prompt_tokens` cap. |
+| 400 | `pseudonymize_header_invalid` | same | The `X-CollieAi-Pseudonymize` header does not follow its format or limits ([declared values](../security-rules/detecting-pii/pseudonymization.md#declaring-values-for-a-request)). Nothing was sent. |
+| 401 | `authentication_error` | `401` | Missing, invalid or expired API key. |
+| 413 | `request_body_too_large` | same | The body is larger than 50 MiB; refused unprocessed. |
+| 422 | `pseudonymization_egress_refused` | same | A value a [stand-in rule](../security-rules/detecting-pii/pseudonymization.md) recognises sits where it cannot be replaced: inside a longer word, split across two text blocks of a message, or in a field such as `metadata` or `stop_sequences`. The message names the field, never the value. |
+| 422 | `validation_error` | `422` | Malformed request shape — empty `messages`, missing/invalid `role` or `content`, non-string `text` in a text block — or a field that is not accepted. Returned before any side effects (no quota, no upstream call). |
+| 429 | `rate_limit_exceeded` | `429` | Project RPM limit hit. Anthropic's own rate limit answers 429 with the code `upstream_error` (below). |
+| 429 | `billing_limit` | `429` | Monthly API call limit exceeded. |
+| 503 | `service_unavailable` | `pseudonymization_disabled` / `pseudonymization_unavailable` | A stand-in rule enforces (or the request declares values) and the deployment has pseudonymization turned off, or the request could not be pseudonymized. Nothing was sent. |
+| 4xx/5xx | the error's class, such as `RateLimitError` or `InternalServerError` | `upstream_error` | Anthropic refused or failed the call: the status is Anthropic's and the message CollieAi's — Anthropic's own text is not passed on. A stream ends with an `event: error` of type `upstream_error`. |
 
 ### Filtering and audit
 

@@ -15,6 +15,7 @@ CollieAi acts as a **drop-in, provider-agnostic proxy** between your application
 
 * CollieAi is a drop-in, provider-agnostic proxy — change your `base_url` and API key, with no other code changes.
 * It is OpenAI-compatible and supports Anthropic's native Messages API, and routes to OpenAI, Anthropic Claude, Google Gemini, Azure OpenAI, AWS Bedrock, or self-hosted models.
+* It serves OpenAI chat completions and Anthropic messages. Other endpoints, such as the Responses API and embeddings, are [not served](#which-endpoints-does-the-proxy-serve): keep those calls on a client that goes to the provider directly.
 * Every request is filtered on both input and output against your project's security rules.
 * Full SSE streaming is supported, with output rules still enforced on the stream.
 {% endhint %}
@@ -28,6 +29,19 @@ CollieAi acts as a **drop-in, provider-agnostic proxy** between your application
 3. **Forward to the provider** - The filtered request is sent to your chosen provider (OpenAI, Anthropic Claude, Google Gemini, Azure OpenAI, AWS Bedrock, or a self-hosted model) using your project's provider token.
 4. **Output filtering** - The model's response is checked against all active output rules.
 5. **Return response** - A standard OpenAI-compatible (or Anthropic-native) response is returned to your application.
+
+## Which endpoints does the proxy serve?
+
+| Provider API | Served | Not served |
+| --- | --- | --- |
+| OpenAI | Chat Completions (`/v1/chat/completions`), the model list (`/v1/models`) | The Responses API, embeddings, images, audio, moderations, batches and every other endpoint |
+| Anthropic | Messages (`/v1/messages`), text only | Token counting, Message Batches and every other endpoint |
+
+An endpoint that is not served answers `404`, unless CollieAi has its own API at that address: `/v1/files` is the CollieAi [file API](../api-reference/files.md), not OpenAI's or Anthropic's. It refuses an upload made for OpenAI, but **stores a file the Anthropic SDK uploads** where file analysis is on, as at app.collieai.io. Anthropic's model list also gets CollieAi's own `/v1/models`.
+
+Some requests to a served endpoint are refused: see [What this route refuses](../api-reference/chat-completions.md#what-this-route-refuses) for chat completions and [v1 restrictions](../api-reference/messages.md#v1-restrictions) for messages. In a chat completion CollieAi checks the text, not [images, audio or files](../api-reference/chat-completions.md#image-audio-and-file-parts).
+
+Keep the calls CollieAi does not serve or refuses on a separate client that goes to the provider directly, with the provider's key, and choose the client by the kind of call. Never retry on it a request CollieAi blocked: it would reach the model unchecked. CollieAi does not check the direct client's calls; to check their text, use the [CollieAi SDK](../sdks/overview.md). [OpenAI SDK Integration](openai-sdk-integration.md#keep-the-other-calls-on-a-direct-client) shows two clients side by side.
 
 ## What are the benefits of the drop-in proxy?
 
@@ -55,7 +69,7 @@ response = client.chat.completions.create(
 print(response.choices[0].message.content)
 ```
 
-That is the entire integration. Everything else - PII redaction, prompt injection blocking, keyword filtering - happens automatically based on the rules configured in your CollieAi project.
+That is the entire integration, once your provider key is in CollieAi as the default [provider token](../projects-and-policies/provider-tokens.md#default-token). Everything else - PII redaction, prompt injection blocking, keyword filtering - happens automatically based on the rules configured in your CollieAi project.
 
 ## Response Metadata
 
@@ -87,7 +101,7 @@ CollieAi offers two integration modes. Choose the one that fits your architectur
 
 |                        | Drop-in Proxy                                                             | Async Jobs                                                        |
 | ---------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **How it works**       | Change `base_url` to CollieAi; we proxy to your provider                  | Submit content via the Jobs API; receive results via webhook      |
+| **How it works**       | Change `base_url` and the API key to CollieAi's; we proxy to your provider | Submit content via the Jobs API; receive results via webhook      |
 | **Latency**            | Synchronous -- response in real time                                      | Asynchronous -- results delivered later                           |
 | **Who calls the LLM?** | CollieAi proxies the call to your provider for you                        | You call your own LLM and submit content for filtering            |
 | **Streaming**          | Full SSE streaming support                                                | Not applicable                                                    |

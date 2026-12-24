@@ -34,6 +34,84 @@ npm install openai
 {% endtab %}
 {% endtabs %}
 
+## Add an OpenAI provider token
+
+CollieAi calls OpenAI with your own key. Without one, every request for an OpenAI model is refused with `400` and the message `No OpenAI API key configured. Please add one in your dashboard.`
+
+1. Open **Provider Tokens** in the dashboard and click **Add Token**.
+2. Select **OpenAI**, paste your `sk-...` key and give it a name.
+3. Check **Set as default token for OpenAI**: with several OpenAI tokens, CollieAi uses the default one.
+
+If you add your key in **Get Started**, it becomes the default for you. See [Provider Tokens](../projects-and-policies/provider-tokens.md#default-token).
+
+## Which OpenAI endpoints does CollieAi serve?
+
+| OpenAI API | Through CollieAi |
+| --- | --- |
+| Chat Completions, `/v1/chat/completions` | Served and checked. Some requests are refused: see [What this route refuses](../api-reference/chat-completions.md#what-this-route-refuses) |
+| List models, `/v1/models` | Served: the models of your provider tokens |
+| Responses, `/v1/responses` | Not served |
+| Embeddings, `/v1/embeddings` | Not served |
+| Images, `/v1/images/generations` | Not served |
+| Audio, `/v1/audio/speech` and `/v1/audio/transcriptions` | Not served |
+| Moderations, `/v1/moderations` | Not served |
+| Batches, `/v1/batches` | Not served |
+| Every other OpenAI endpoint, such as Assistants, fine-tuning and Realtime | Not served |
+
+An endpoint that is not served answers `404`. `/v1/files` on CollieAi is its own [file API](../api-reference/files.md) for job attachments, not OpenAI's: it refuses an upload made for OpenAI.
+
+### Keep the other calls on a direct client
+
+If your app makes calls CollieAi does not serve or refuses, give them a client of their own that goes to OpenAI, with your OpenAI key:
+
+{% tabs %}
+{% tab title="Python" %}
+```python
+import os
+from openai import OpenAI
+
+# Chat completions: through CollieAi
+client = OpenAI(
+    base_url="https://app.collieai.io/v1",
+    api_key=os.environ["COLLIEAI_API_KEY"],
+)
+
+# Embeddings, the Responses API: directly to OpenAI, not checked by CollieAi
+direct = OpenAI(
+    base_url="https://api.openai.com/v1",
+    api_key=os.environ["OPENAI_API_KEY"],
+)
+```
+{% endtab %}
+
+{% tab title="Node.js" %}
+```javascript
+import OpenAI from "openai";
+
+const apiKey = process.env.COLLIEAI_API_KEY;
+if (!apiKey) throw new Error("COLLIEAI_API_KEY is not set");
+
+// Chat completions: through CollieAi
+const client = new OpenAI({
+  baseURL: "https://app.collieai.io/v1",
+  apiKey,
+});
+
+// Embeddings, the Responses API: directly to OpenAI, not checked by CollieAi
+const direct = new OpenAI({
+  baseURL: "https://api.openai.com/v1",
+  apiKey: process.env.OPENAI_API_KEY,
+});
+```
+{% endtab %}
+{% endtabs %}
+
+Choose the client by the kind of call, and never retry on the direct one a request CollieAi blocked: it would reach the model unchecked. CollieAi does not see what goes through the direct client. To check the text of those calls, use the [CollieAi SDK](../sdks/overview.md) or the [Async Jobs API](../async-jobs/overview.md).
+
+{% hint style="warning" %}
+**Stop when the CollieAi key is missing.** A client created without a key takes `OPENAI_API_KEY` from the environment, so your OpenAI key would be sent to CollieAi. `os.environ["COLLIEAI_API_KEY"]` stops a Python app by itself (`os.environ.get(...)` does not); in Node.js, check the variable as above.
+{% endhint %}
+
 ## Python SDK
 
 Create a client pointed at CollieAi:
@@ -339,11 +417,15 @@ client = OpenAI(
 {% endcolumn %}
 {% endcolumns %}
 
-Everything else stays the same. Your `chat.completions.create()` calls and streaming logic work without modification. Error handling is unchanged for the standard cases, with one addition: clients that switch on `error.code` should also handle the tool-call `422` codes (`tool_calls_unsupported_with_outbound_filtering`, `tool_call_arguments_mask_unsupported`, `tool_call_items_limit_exceeded`) — see [Function Calling (Tools)](#function-calling-tools); on projects with Output rules tool-call availability depends on the deployment's tool-call filtering support.
+For chat completions, everything else stays the same; calls to other endpoints [stay on a direct client](#keep-the-other-calls-on-a-direct-client). Your `chat.completions.create()` calls and streaming logic work without modification. Error handling is unchanged for the standard cases, with one addition: clients that switch on `error.code` should also handle the tool-call `422` codes (`tool_calls_unsupported_with_outbound_filtering`, `tool_call_arguments_mask_unsupported`, `tool_call_items_limit_exceeded`) — see [Function Calling (Tools)](#function-calling-tools); on projects with Output rules tool-call availability depends on the deployment's tool-call filtering support.
 
 ### Environment Variables
 
-The OpenAI SDKs for both Python and Node.js read configuration from environment variables automatically. This is the recommended approach for production deployments.
+The OpenAI SDKs for both Python and Node.js read configuration from environment variables automatically. This suits an app that makes only chat completion calls.
+
+{% hint style="warning" %}
+`OPENAI_BASE_URL` moves **every** OpenAI client in the app that does not set its own `base_url`, including the ones that must stay direct: their embeddings or Responses API calls then go to CollieAi and fail with `404`. If your app has such calls, set `base_url` and `api_key` in the code of each client instead, as [above](#keep-the-other-calls-on-a-direct-client).
+{% endhint %}
 
 **Before:**
 
@@ -384,4 +466,4 @@ const response = await client.chat.completions.create({
 });
 ```
 
-This makes it easy to switch between direct OpenAI and CollieAi by changing environment variables -- no code changes at all.
+This makes it easy to switch chat completions between direct OpenAI and CollieAi by changing environment variables -- no code changes at all. Change both variables together: with only `OPENAI_BASE_URL` changed, your OpenAI key is sent to CollieAi.

@@ -78,7 +78,7 @@ Webhooks are always delivered in order: input first, then output.
 |                        | Async Jobs                                                 | Drop-in Proxy                               |
 | ---------------------- | ---------------------------------------------------------- | ------------------------------------------- |
 | **LLM provider**       | Any (you call it)                                          | OpenAI-compatible and Anthropic-native APIs |
-| **Integration effort** | Webhook handler required                                   | Change one base URL                         |
+| **Integration effort** | Webhook handler required                                   | Change the base URL and the API key         |
 | **Flexibility**        | Full control over LLM calls                                | Transparent proxying                        |
 | **Latency**            | Async (webhook-based)                                      | Synchronous                                 |
 | **Best for**           | Custom LLM pipelines, multi-model setups, batch processing | Quick OpenAI or Anthropic integration       |

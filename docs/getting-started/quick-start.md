@@ -68,9 +68,9 @@ The LiteLLM guardrail is listed where your CollieAi server runs it; app.collieai
 
 The proxies, the SDK and the Async Jobs API walk you through these steps — four for the proxies, three for the SDK and the Async Jobs API, which need no provider key:
 
-1. **Add your provider key** (proxies only). CollieAi forwards your requests to OpenAI or Anthropic with your own key, stored encrypted. Without it every proxied request is refused.
+1. **Add your provider key** (proxies only). CollieAi forwards your requests to OpenAI or Anthropic with your own key, stored encrypted. Get Started saves it as your [default provider token](../projects-and-policies/provider-tokens.md#default-token), the one the proxy uses. Without it every proxied request is refused.
 2. **Put your CollieAi key in the app's environment** as `COLLIEAI_API_KEY`.
-3. **Let a coding agent do it.** Using Claude Code, Codex or Cursor? Copy the instruction and paste it into the agent. The instruction contains no key.
+3. **Let a coding agent do it.** Using Claude Code, Codex or Cursor? Copy the instruction and paste it into the agent. The instruction contains no key. For the proxies, the agent also lists the calls CollieAi [does not serve](../proxy-integration/overview.md#which-endpoints-does-the-proxy-serve), such as embeddings, and keeps them direct.
 4. **Or add the code yourself.** Get Started shows the code for each language, with the line that points your app at CollieAi highlighted.
 
 For the OpenAI-compatible proxy that line is the `base_url`:
@@ -246,9 +246,9 @@ CollieAi intercepts the request, masks the email address before it reaches OpenA
 
 ### Frequently asked questions
 
-**How long does it take to integrate CollieAi?** Integrating CollieAi takes about five minutes. You change a single `base_url` in your existing OpenAI or Anthropic SDK — no rewrite, no new client library — and your requests immediately flow through the CollieAi AI firewall.
+**How long does it take to integrate CollieAi?** Integrating CollieAi takes about five minutes. You change the `base_url` and the API key in your existing OpenAI or Anthropic SDK — no rewrite, no new client library — and your requests immediately flow through the CollieAi AI firewall.
 
-**Do I need to change my application code to use CollieAi?** No. CollieAi is a drop-in, provider-agnostic proxy, so you only change the `base_url` your SDK points at. Your existing request and response code works as-is, which is why it is compatible with most existing LLM infrastructure.
+**Do I need to change my application code to use CollieAi?** No. CollieAi is a drop-in, provider-agnostic proxy, so you change two values where the SDK client is created: the `base_url` and the API key, which becomes your CollieAi key. Your existing request and response code works as-is for the [endpoints CollieAi serves](../proxy-integration/overview.md#which-endpoints-does-the-proxy-serve), which is why it is compatible with most existing LLM infrastructure.
 
 **Can a small dev team integrate CollieAi quickly?** Yes. CollieAi is built for rapid integration by small dev teams and startups: there is no infrastructure to deploy, no SDK to swap, and the full guardrail stack works from the first request through a single proxy endpoint.
 
